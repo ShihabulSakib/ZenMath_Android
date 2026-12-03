@@ -223,12 +223,14 @@ fun Modifier.hapticClickable(
     haptics: KeypadHaptics,
     interactionSource: MutableInteractionSource,
     indication: Indication?,
+    onPressSound: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier {
     val currentEnabled by rememberUpdatedState(enabled)
     val currentHapticEnabled by rememberUpdatedState(hapticEnabled)
     val currentHaptics by rememberUpdatedState(haptics)
-    val hapticFiredForPress = remember { mutableStateOf(false) }
+    val currentOnPressSound by rememberUpdatedState(onPressSound)
+    val pressFeedbackFiredForPress = remember { mutableStateOf(false) }
 
     return this
         .pointerInput(Unit) {
@@ -237,15 +239,17 @@ fun Modifier.hapticClickable(
                     val initialEvent = awaitPointerEvent(PointerEventPass.Initial)
                     if (initialEvent.changes.any { it.changedToDownIgnoreConsumed() } &&
                         currentEnabled &&
-                        currentHapticEnabled &&
-                        !hapticFiredForPress.value
+                        !pressFeedbackFiredForPress.value
                     ) {
-                        hapticFiredForPress.value = true
-                        currentHaptics.performKeyPress(enabled = true)
+                        pressFeedbackFiredForPress.value = true
+                        if (currentHapticEnabled) {
+                            currentHaptics.performKeyPress(enabled = true)
+                        }
+                        currentOnPressSound?.invoke()
                     }
                     val finalEvent = awaitPointerEvent(PointerEventPass.Final)
                     if (finalEvent.changes.none { it.pressed }) {
-                        hapticFiredForPress.value = false
+                        pressFeedbackFiredForPress.value = false
                     }
                 }
             }
@@ -255,10 +259,13 @@ fun Modifier.hapticClickable(
             indication = indication,
             enabled = enabled,
             onClick = {
-                if (currentHapticEnabled && !hapticFiredForPress.value) {
-                    currentHaptics.performKeyPress(enabled = true)
+                if (!pressFeedbackFiredForPress.value) {
+                    if (currentHapticEnabled) {
+                        currentHaptics.performKeyPress(enabled = true)
+                    }
+                    currentOnPressSound?.invoke()
                 }
-                hapticFiredForPress.value = false
+                pressFeedbackFiredForPress.value = false
                 onClick()
             }
         )

@@ -3,6 +3,8 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.ZenSoundEffect
+import com.example.audio.ZenSoundPlayer
 import com.example.data.MemoryTableCategory
 import com.example.data.PreferencesManager
 import com.example.data.QuestionRecordEntity
@@ -80,6 +82,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     private val db = ZenMathDatabase.getDatabase(application)
     private val preferencesManager = PreferencesManager(application)
     private val repository = ZenMathRepository(db.dao(), preferencesManager)
+    private val soundPlayer = ZenSoundPlayer(application)
 
     init {
         com.example.data.ConstantsData.preload(application)
@@ -634,6 +637,10 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
         recordResult(isCorrect, input, timedOut = false)
         _feedback.value = if (isCorrect) FeedbackType.CORRECT else FeedbackType.INCORRECT
+        soundPlayer.play(
+            if (isCorrect) ZenSoundEffect.CORRECT else ZenSoundEffect.INCORRECT,
+            enabled = settingsFlow.value.soundEnabled
+        )
 
         if (isCorrect) {
             val newStreak = _streak.value + 1
@@ -671,6 +678,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
         recordResult(isCorrect = false, userAns = null, timedOut = true)
         _feedback.value = FeedbackType.TIMEOUT
+        soundPlayer.play(ZenSoundEffect.TIMEOUT, enabled = settingsFlow.value.soundEnabled)
         _streak.value = 0
 
         val isSpeedRound = _selectedMode.value == GameMode.SPEED_ROUND
@@ -833,6 +841,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
             applyAdaptiveDifficulty(accuracy)
         }
 
+        soundPlayer.play(ZenSoundEffect.SESSION_COMPLETE, enabled = settingsFlow.value.soundEnabled)
         _currentScreen.value = ZenScreen.RESULTS
     }
 
@@ -1035,6 +1044,20 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
         } else {
             NotificationScheduler.cancelAllReminders(getApplication())
         }
+    }
+
+    fun playKeyTapSound() {
+        soundPlayer.play(ZenSoundEffect.KEY_TAP, enabled = settingsFlow.value.soundEnabled)
+    }
+
+    fun playSoundTogglePreview() {
+        soundPlayer.play(ZenSoundEffect.CORRECT, enabled = true)
+    }
+
+    override fun onCleared() {
+        stopTimer()
+        soundPlayer.release()
+        super.onCleared()
     }
 
     fun clearAllData() {

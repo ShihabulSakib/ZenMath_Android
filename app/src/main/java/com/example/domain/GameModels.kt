@@ -233,6 +233,7 @@ data class GameSettings(
     val adaptiveDifficulty: Boolean = false,
     val showStreak: Boolean = true,
     val hapticFeedback: Boolean = true,
+    val soundEnabled: Boolean = true,
     val notificationsEnabled: Boolean = false,
     val notificationTimes: Set<String> = emptySet(),
     val isDarkTheme: Boolean = true,

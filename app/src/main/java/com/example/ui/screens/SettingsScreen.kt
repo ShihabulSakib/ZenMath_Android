@@ -40,6 +40,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DarkMode
@@ -118,6 +120,7 @@ private fun formatTimeChipLabel(timeStr: String): String {
 fun SettingsScreen(
     settings: GameSettings,
     onSaveSettings: (GameSettings) -> Unit,
+    onPreviewSound: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = ZenTheme.colors
@@ -564,6 +567,59 @@ fun SettingsScreen(
                                     onSaveSettings(settings.copy(hapticFeedback = enabled))
                                     if (enabled) {
                                         keypadHaptics.performKeyPress(enabled = true)
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    // Sound Effects toggle
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(cardShape)
+                            .background(colors.card)
+                            .border(1.dp, colors.cardBorder, cardShape)
+                            .padding(18.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.primary.copy(alpha = 0.1f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (settings.soundEnabled) {
+                                            Icons.AutoMirrored.Filled.VolumeUp
+                                        } else {
+                                            Icons.AutoMirrored.Filled.VolumeOff
+                                        },
+                                        contentDescription = null,
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.padding(start = 12.dp, end = 8.dp)) {
+                                    Text("Sound Effects", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textMain)
+                                    Text("Play default chimes for keystrokes, answers, and session completion", fontSize = 11.sp, color = colors.textSecondary)
+                                }
+                            }
+                            ZenToggle(
+                                checked = settings.soundEnabled,
+                                onCheckedChange = { enabled ->
+                                    onSaveSettings(settings.copy(soundEnabled = enabled))
+                                    if (enabled) {
+                                        onPreviewSound()
                                     }
                                 }
                             )

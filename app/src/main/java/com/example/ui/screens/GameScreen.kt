@@ -87,6 +87,7 @@ fun GameScreen(
     onQuit: () -> Unit,
     modifier: Modifier = Modifier,
     hapticFeedbackEnabled: Boolean = true,
+    onKeyPressSound: () -> Unit = {},
     onSelectMcqOption: (String) -> Unit = {},
     hintRevealed: Boolean = false,
     onRevealHint: () -> Unit = {},
@@ -703,6 +704,7 @@ fun GameScreen(
                                         haptics = mcqHaptics,
                                         interactionSource = interaction,
                                         indication = ripple(color = colors.primary.copy(alpha = 0.2f)),
+                                        onPressSound = onKeyPressSound,
                                         onClick = { onSelectMcqOption(option) }
                                     )
                                     .padding(horizontal = 10.dp)
@@ -732,6 +734,7 @@ fun GameScreen(
                 showScientific = showScientific,
                 isExponentActive = isExponentActive,
                 hapticFeedbackEnabled = hapticFeedbackEnabled,
+                onKeyPressSound = onKeyPressSound,
                 modifier = Modifier.fillMaxWidth()
             )
         }

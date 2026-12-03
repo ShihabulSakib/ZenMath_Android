@@ -73,7 +73,8 @@ fun Keypad(
     showDecimal: Boolean = true,
     showScientific: Boolean = false,
     isExponentActive: Boolean = false,
-    hapticFeedbackEnabled: Boolean = true
+    hapticFeedbackEnabled: Boolean = true,
+    onKeyPressSound: (() -> Unit)? = null
 ) {
     val colors = ZenTheme.colors
     val keypadHaptics = rememberKeypadHaptics()
@@ -120,9 +121,9 @@ fun Keypad(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
-                    KeyButton(text = "1", onClick = { onKey("1") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
-                    KeyButton(text = "2", onClick = { onKey("2") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
-                    KeyButton(text = "3", onClick = { onKey("3") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                    KeyButton(text = "1", onClick = { onKey("1") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
+                    KeyButton(text = "2", onClick = { onKey("2") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
+                    KeyButton(text = "3", onClick = { onKey("3") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
                     KeyButton(
                         icon = {
                             Icon(
@@ -137,7 +138,8 @@ fun Keypad(
                         height = keyHeight,
                         disabled = disabled,
                         hapticEnabled = hapticFeedbackEnabled,
-                        haptics = keypadHaptics
+                        haptics = keypadHaptics,
+                        onKeyPressSound = onKeyPressSound
                     )
                 }
 
@@ -146,9 +148,9 @@ fun Keypad(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
-                    KeyButton(text = "4", onClick = { onKey("4") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
-                    KeyButton(text = "5", onClick = { onKey("5") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
-                    KeyButton(text = "6", onClick = { onKey("6") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                    KeyButton(text = "4", onClick = { onKey("4") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
+                    KeyButton(text = "5", onClick = { onKey("5") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
+                    KeyButton(text = "6", onClick = { onKey("6") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
                     KeyButton(
                         text = "−",
                         onClick = { onKey("-") },
@@ -158,6 +160,7 @@ fun Keypad(
                         enabledAlpha = if (negativeEnabled || isExponentActive) 1f else 0.25f,
                         hapticEnabled = hapticFeedbackEnabled,
                         haptics = keypadHaptics,
+                        onKeyPressSound = onKeyPressSound,
                         modifier = Modifier.testTag("key_minus")
                     )
                 }
@@ -175,9 +178,9 @@ fun Keypad(
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(gap)
                         ) {
-                            KeyButton(text = "7", onClick = { onKey("7") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
-                            KeyButton(text = "8", onClick = { onKey("8") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
-                            KeyButton(text = "9", onClick = { onKey("9") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                            KeyButton(text = "7", onClick = { onKey("7") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
+                            KeyButton(text = "8", onClick = { onKey("8") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
+                            KeyButton(text = "9", onClick = { onKey("9") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
                         }
 
                         // Row 4: . (or dimmed), 0, / or ×10^n
@@ -193,10 +196,11 @@ fun Keypad(
                                 enabledAlpha = if (showDecimal && !isExponentActive) 1f else 0.25f,
                                 hapticEnabled = hapticFeedbackEnabled,
                                 haptics = keypadHaptics,
+                                onKeyPressSound = onKeyPressSound,
                                 modifier = Modifier.testTag("key_decimal")
                             )
 
-                            KeyButton(text = "0", onClick = { onKey("0") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                            KeyButton(text = "0", onClick = { onKey("0") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics, onKeyPressSound = onKeyPressSound)
 
                             if (showFraction) {
                                 KeyButton(
@@ -207,6 +211,7 @@ fun Keypad(
                                     disabled = disabled,
                                     hapticEnabled = hapticFeedbackEnabled,
                                     haptics = keypadHaptics,
+                                    onKeyPressSound = onKeyPressSound,
                                     modifier = Modifier.testTag("key_fraction")
                                 )
                             } else {
@@ -222,6 +227,7 @@ fun Keypad(
                                     enabledAlpha = if (showScientific) 1f else 0.25f,
                                     hapticEnabled = hapticFeedbackEnabled,
                                     haptics = keypadHaptics,
+                                    onKeyPressSound = onKeyPressSound,
                                     modifier = Modifier.testTag("key_sci")
                                 )
                             }
@@ -245,6 +251,7 @@ fun Keypad(
                         isPrimary = true,
                         hapticEnabled = hapticFeedbackEnabled,
                         haptics = keypadHaptics,
+                        onKeyPressSound = onKeyPressSound,
                         modifier = Modifier.testTag("key_enter")
                     )
                 }
@@ -269,7 +276,8 @@ private fun KeyButton(
     isHighlighted: Boolean = false,
     enabledAlpha: Float = 1f,
     hapticEnabled: Boolean = true,
-    haptics: KeypadHaptics = rememberKeypadHaptics()
+    haptics: KeypadHaptics = rememberKeypadHaptics(),
+    onKeyPressSound: (() -> Unit)? = null
 ) {
     val colors = ZenTheme.colors
     val shape = RoundedCornerShape(14.dp)
@@ -306,6 +314,7 @@ private fun KeyButton(
                 haptics = haptics,
                 interactionSource = interaction,
                 indication = ripple(color = contentColor.copy(alpha = 0.2f)),
+                onPressSound = onKeyPressSound,
                 onClick = onClick
             ),
         contentAlignment = Alignment.Center

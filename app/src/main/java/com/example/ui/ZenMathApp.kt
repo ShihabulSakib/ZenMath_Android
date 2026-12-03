@@ -257,6 +257,7 @@ fun ZenMathApp(
                         onKey = { key -> viewModel.handleKeyPress(key) },
                         onQuit = { viewModel.onQuitGame() },
                         hapticFeedbackEnabled = settings.hapticFeedback,
+                        onKeyPressSound = { viewModel.playKeyTapSound() },
                         onSelectMcqOption = { opt -> viewModel.selectMcqOption(opt) },
                         hintRevealed = hintRevealed,
                         onRevealHint = { viewModel.revealHint() },
@@ -345,7 +346,8 @@ fun ZenMathApp(
                 ZenScreen.SETTINGS -> {
                     SettingsScreen(
                         settings = settings,
-                        onSaveSettings = { viewModel.saveSettings(it) }
+                        onSaveSettings = { viewModel.saveSettings(it) },
+                        onPreviewSound = { viewModel.playSoundTogglePreview() }
                     )
                 }
             }

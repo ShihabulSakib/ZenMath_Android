@@ -28,6 +28,7 @@ class PreferencesManager(context: Context) {
         val adaptiveDifficulty = prefs.getBoolean(KEY_ADAPTIVE_DIFF, false)
         val showStreak = prefs.getBoolean(KEY_SHOW_STREAK, true)
         val hapticFeedback = prefs.getBoolean(KEY_HAPTIC, true)
+        val soundEnabled = prefs.getBoolean(KEY_SOUND_ENABLED, true)
         val notificationsEnabled = prefs.getBoolean(KEY_NOTIF_ENABLED, false)
         val notificationTimes = prefs.getStringSet(KEY_NOTIF_TIMES, null)?.toSet() ?: setOf("08:00", "12:00", "18:00")
         val isDarkTheme = prefs.getBoolean(KEY_THEME_DARK, true)
@@ -41,6 +42,7 @@ class PreferencesManager(context: Context) {
             adaptiveDifficulty = adaptiveDifficulty,
             showStreak = showStreak,
             hapticFeedback = hapticFeedback,
+            soundEnabled = soundEnabled,
             notificationsEnabled = notificationsEnabled,
             notificationTimes = notificationTimes,
             isDarkTheme = isDarkTheme,
@@ -57,6 +59,7 @@ class PreferencesManager(context: Context) {
             .putBoolean(KEY_ADAPTIVE_DIFF, settings.adaptiveDifficulty)
             .putBoolean(KEY_SHOW_STREAK, settings.showStreak)
             .putBoolean(KEY_HAPTIC, settings.hapticFeedback)
+            .putBoolean(KEY_SOUND_ENABLED, settings.soundEnabled)
             .putBoolean(KEY_NOTIF_ENABLED, settings.notificationsEnabled)
             .putStringSet(KEY_NOTIF_TIMES, HashSet(settings.notificationTimes))
             .putBoolean(KEY_THEME_DARK, settings.isDarkTheme)
@@ -128,6 +131,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_ADAPTIVE_DIFF = "zenmath_adaptive_diff"
         private const val KEY_SHOW_STREAK = "zenmath_show_streak"
         private const val KEY_HAPTIC = "zenmath_haptic_feedback"
+        private const val KEY_SOUND_ENABLED = "zenmath_sound_enabled"
         private const val KEY_NOTIF_ENABLED = "zenmath_notif_enabled"
         private const val KEY_NOTIF_TIMES = "zenmath_notif_times"
         private const val KEY_THEME_DARK = "zenmath_theme_dark"
