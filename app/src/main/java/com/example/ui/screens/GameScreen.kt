@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -63,6 +65,9 @@ import com.example.ui.FeedbackType
 import com.example.ui.components.Keypad
 import com.example.ui.components.RichTextHelper
 import com.example.ui.components.ZenProgressBar
+import com.example.ui.components.hapticClickable
+import com.example.ui.components.pressScale
+import com.example.ui.components.rememberKeypadHaptics
 import com.example.ui.theme.ZenTheme
 
 @Composable
@@ -650,6 +655,7 @@ fun GameScreen(
         // Bottom Area: 2×2 Multiple Choice Grid OR Numeric/Scientific Keypad
         val mcqOptions = problem?.mcqOptions
         if (mcqOptions != null && mcqOptions.size >= 4) {
+            val mcqHaptics = rememberKeypadHaptics()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -668,6 +674,7 @@ fun GameScreen(
                             val isSelected = userInput == option
                             val isCorrectOpt = option == problem.answer
                             val shape = RoundedCornerShape(18.dp)
+                            val interaction = remember { MutableInteractionSource() }
 
                             val cardBg = when {
                                 feedback != FeedbackType.NONE && isCorrectOpt -> colors.correct.copy(alpha = 0.2f)
@@ -686,12 +693,18 @@ fun GameScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(74.dp)
+                                    .pressScale(interaction)
                                     .clip(shape)
                                     .background(cardBg)
                                     .border(1.5.dp, borderColor, shape)
-                                    .clickable(enabled = feedback == FeedbackType.NONE) {
-                                        onSelectMcqOption(option)
-                                    }
+                                    .hapticClickable(
+                                        enabled = feedback == FeedbackType.NONE,
+                                        hapticEnabled = hapticFeedbackEnabled,
+                                        haptics = mcqHaptics,
+                                        interactionSource = interaction,
+                                        indication = ripple(color = colors.primary.copy(alpha = 0.2f)),
+                                        onClick = { onSelectMcqOption(option) }
+                                    )
                                     .padding(horizontal = 10.dp)
                                     .testTag("mcq_option_$optIdx"),
                                 contentAlignment = Alignment.Center

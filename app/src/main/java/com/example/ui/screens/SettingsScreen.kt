@@ -81,6 +81,7 @@ import com.example.domain.TolerancePreset
 import com.example.notifications.NotificationScheduler
 import com.example.ui.components.ZenSlider
 import com.example.ui.components.ZenToggle
+import com.example.ui.components.rememberKeypadHaptics
 import com.example.ui.theme.ZenTheme
 
 import android.app.TimePickerDialog
@@ -525,6 +526,7 @@ fun SettingsScreen(
                     }
 
                     // Haptic Keystrokes toggle
+                    val keypadHaptics = rememberKeypadHaptics()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -558,7 +560,12 @@ fun SettingsScreen(
                             }
                             ZenToggle(
                                 checked = settings.hapticFeedback,
-                                onCheckedChange = { onSaveSettings(settings.copy(hapticFeedback = it)) }
+                                onCheckedChange = { enabled ->
+                                    onSaveSettings(settings.copy(hapticFeedback = enabled))
+                                    if (enabled) {
+                                        keypadHaptics.performKeyPress(enabled = true)
+                                    }
+                                }
                             )
                         }
                     }

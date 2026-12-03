@@ -1,14 +1,7 @@
 package com.example.ui.components
 
-import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,8 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -85,6 +76,7 @@ fun Keypad(
     hapticFeedbackEnabled: Boolean = true
 ) {
     val colors = ZenTheme.colors
+    val keypadHaptics = rememberKeypadHaptics()
 
     BoxWithConstraints(
         modifier = modifier
@@ -128,9 +120,9 @@ fun Keypad(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
-                    KeyButton(text = "1", onClick = { onKey("1") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
-                    KeyButton(text = "2", onClick = { onKey("2") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
-                    KeyButton(text = "3", onClick = { onKey("3") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
+                    KeyButton(text = "1", onClick = { onKey("1") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                    KeyButton(text = "2", onClick = { onKey("2") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                    KeyButton(text = "3", onClick = { onKey("3") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
                     KeyButton(
                         icon = {
                             Icon(
@@ -144,7 +136,8 @@ fun Keypad(
                         width = keyWidth,
                         height = keyHeight,
                         disabled = disabled,
-                        hapticEnabled = hapticFeedbackEnabled
+                        hapticEnabled = hapticFeedbackEnabled,
+                        haptics = keypadHaptics
                     )
                 }
 
@@ -153,9 +146,9 @@ fun Keypad(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
-                    KeyButton(text = "4", onClick = { onKey("4") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
-                    KeyButton(text = "5", onClick = { onKey("5") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
-                    KeyButton(text = "6", onClick = { onKey("6") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
+                    KeyButton(text = "4", onClick = { onKey("4") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                    KeyButton(text = "5", onClick = { onKey("5") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                    KeyButton(text = "6", onClick = { onKey("6") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
                     KeyButton(
                         text = "−",
                         onClick = { onKey("-") },
@@ -164,6 +157,7 @@ fun Keypad(
                         disabled = disabled || (!negativeEnabled && !isExponentActive),
                         enabledAlpha = if (negativeEnabled || isExponentActive) 1f else 0.25f,
                         hapticEnabled = hapticFeedbackEnabled,
+                        haptics = keypadHaptics,
                         modifier = Modifier.testTag("key_minus")
                     )
                 }
@@ -181,9 +175,9 @@ fun Keypad(
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(gap)
                         ) {
-                            KeyButton(text = "7", onClick = { onKey("7") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
-                            KeyButton(text = "8", onClick = { onKey("8") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
-                            KeyButton(text = "9", onClick = { onKey("9") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
+                            KeyButton(text = "7", onClick = { onKey("7") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                            KeyButton(text = "8", onClick = { onKey("8") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
+                            KeyButton(text = "9", onClick = { onKey("9") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
                         }
 
                         // Row 4: . (or dimmed), 0, / or ×10^n
@@ -198,10 +192,11 @@ fun Keypad(
                                 disabled = disabled || !showDecimal || isExponentActive,
                                 enabledAlpha = if (showDecimal && !isExponentActive) 1f else 0.25f,
                                 hapticEnabled = hapticFeedbackEnabled,
+                                haptics = keypadHaptics,
                                 modifier = Modifier.testTag("key_decimal")
                             )
 
-                            KeyButton(text = "0", onClick = { onKey("0") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled)
+                            KeyButton(text = "0", onClick = { onKey("0") }, width = keyWidth, height = keyHeight, disabled = disabled, hapticEnabled = hapticFeedbackEnabled, haptics = keypadHaptics)
 
                             if (showFraction) {
                                 KeyButton(
@@ -211,6 +206,7 @@ fun Keypad(
                                     height = keyHeight,
                                     disabled = disabled,
                                     hapticEnabled = hapticFeedbackEnabled,
+                                    haptics = keypadHaptics,
                                     modifier = Modifier.testTag("key_fraction")
                                 )
                             } else {
@@ -225,6 +221,7 @@ fun Keypad(
                                     isHighlighted = isExponentActive,
                                     enabledAlpha = if (showScientific) 1f else 0.25f,
                                     hapticEnabled = hapticFeedbackEnabled,
+                                    haptics = keypadHaptics,
                                     modifier = Modifier.testTag("key_sci")
                                 )
                             }
@@ -247,6 +244,7 @@ fun Keypad(
                         disabled = disabled,
                         isPrimary = true,
                         hapticEnabled = hapticFeedbackEnabled,
+                        haptics = keypadHaptics,
                         modifier = Modifier.testTag("key_enter")
                     )
                 }
@@ -270,20 +268,10 @@ private fun KeyButton(
     isPrimary: Boolean = false,
     isHighlighted: Boolean = false,
     enabledAlpha: Float = 1f,
-    hapticEnabled: Boolean = true
+    hapticEnabled: Boolean = true,
+    haptics: KeypadHaptics = rememberKeypadHaptics()
 ) {
     val colors = ZenTheme.colors
-    val view = LocalView.current
-    val context = LocalContext.current
-    val vibrator = remember(context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-            vibratorManager?.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-        }
-    }
     val shape = RoundedCornerShape(14.dp)
 
     val bgColor = when {
@@ -302,6 +290,7 @@ private fun KeyButton(
     val actualWidth = width ?: size
     val actualHeight = height ?: size
     val interaction = remember { MutableInteractionSource() }
+    val isInteractive = !disabled && enabledAlpha > 0.3f
 
     Box(
         modifier = modifier
@@ -311,28 +300,13 @@ private fun KeyButton(
             .clip(shape)
             .background(bgColor.copy(alpha = if (disabled) 0.4f else enabledAlpha))
             .border(if (isHighlighted) 1.5.dp else 1.dp, borderColor, shape)
-            .clickable(
+            .hapticClickable(
+                enabled = isInteractive,
+                hapticEnabled = hapticEnabled,
+                haptics = haptics,
                 interactionSource = interaction,
                 indication = ripple(color = contentColor.copy(alpha = 0.2f)),
-                enabled = !disabled && enabledAlpha > 0.3f,
-                onClick = {
-                    if (hapticEnabled) {
-                        try {
-                            view.isHapticFeedbackEnabled = true
-                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        } catch (_: Exception) {}
-
-                        try {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                vibrator?.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-                            } else {
-                                @Suppress("DEPRECATION")
-                                vibrator?.vibrate(20L)
-                            }
-                        } catch (_: Exception) {}
-                    }
-                    onClick()
-                }
+                onClick = onClick
             ),
         contentAlignment = Alignment.Center
     ) {
