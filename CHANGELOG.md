@@ -5,6 +5,13 @@ All notable changes to ZenMath will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-03
+
+### Added
+- **Default App Sound Effects (`ZenSoundPlayer`, `res/raw/sfx_*.wav`)**:
+  - Added built-in low-latency `SoundPool` sound effects (no custom picker or sound selection) for keypad & MCQ taps (`sfx_key_tap`), correct answers (`sfx_correct`), incorrect answers (`sfx_incorrect`), timeouts (`sfx_timeout`), and session completion (`sfx_session_complete`).
+  - Added `soundEnabled` (`true` by default) to `GameSettings` and `PreferencesManager`, plus a single **Sound Effects** on/off toggle in `SettingsScreen` with a confirmation chime when enabled.
+
 ## [1.3.6] - 2026-12-03
 
 ### Fixed
