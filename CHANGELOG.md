@@ -5,6 +5,19 @@ All notable changes to ZenMath will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.6] - 2026-12-03
+
+### Fixed
+- **Keypad & MCQ Haptic Feedback (`KeypadHaptics`, `Keypad`, `GameScreen`, `SettingsScreen`)**:
+  - Eliminated double-dispatch cancellation/double-buzzing by sending a single crisp pulse per press: using `View.performHapticFeedback` (`KEYBOARD_PRESS` on Android 14+ / `KEYBOARD_TAP` below) when system touch haptics are enabled, and falling back to `Vibrator` only when system touch feedback is disabled or view haptics fail.
+  - Added explicit `VibrationAttributes` (`USAGE_TOUCH` / `USAGE_HARDWARE_FEEDBACK`) on Android 13+ and `AudioAttributes` (`USAGE_ASSISTANCE_SONIFICATION`) on Android 8–12 so keystrokes are not silently dropped under Silent/DND/OEM touch modes.
+  - Added `areAllEffectsSupported(EFFECT_CLICK)` check with an 18 ms one-shot fallback for ERM vibration motors that do not support `EFFECT_CLICK`.
+  - Moved haptic triggering from finger-UP (`clickable.onClick`) to immediate finger-DOWN (`PointerEventPass.Initial`) via `Modifier.hapticClickable` without double-firing, while preserving TalkBack/accessibility clicks and respecting the in-app **Haptic Keystrokes** toggle without mutating root `View.isHapticFeedbackEnabled`.
+  - Added haptic feedback to 2×2 Multiple Choice answer tiles (`GameScreen.kt`) and a confirmation pulse when enabling **Haptic Keystrokes** in `SettingsScreen.kt`.
+
+### Changed
+- Merged `feature/next-release` into `main`.
+
 ## [1.3.4] - 2026-11-21
 
 ### Added
