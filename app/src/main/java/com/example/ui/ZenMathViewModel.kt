@@ -3,20 +3,38 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.MemoryTableCategory
 import com.example.data.PreferencesManager
 import com.example.data.QuestionRecordEntity
 import com.example.data.SessionEntity
 import com.example.data.ZenMathDatabase
 import com.example.data.ZenMathRepository
+import com.example.domain.AnswerChecker
+import com.example.domain.AnswerSpec
+import com.example.domain.CompositeLogRootSubtype
+import com.example.domain.CubesPowersSubtype
+import com.example.domain.DateBucketUtils
 import com.example.domain.Difficulty
 import com.example.domain.FractionsPool
 import com.example.domain.GameMode
 import com.example.domain.GameSettings
+import com.example.domain.MathConstantSubtype
 import com.example.domain.MathProblem
+import com.example.domain.MemoryDirection
+import com.example.domain.MistakeItem
+import com.example.domain.MonotonicClock
+import com.example.domain.MultiplicationNumberType
+import com.example.domain.PhSubType
+import com.example.domain.ProblemCodec
 import com.example.domain.QuestionGenerator
 import com.example.domain.QuestionResult
 import com.example.domain.RecentPerformanceDay
+import com.example.domain.SciNotationSubtype
+import com.example.domain.ScientificInputParser
+import com.example.domain.SquaresSubtype
 import com.example.domain.StatsData
+import com.example.domain.WeakSpotsSummary
+import com.example.domain.drills.TopicTagResolver
 import com.example.notifications.NotificationScheduler
 import com.example.ui.components.MainTab
 import kotlinx.coroutines.Job
@@ -38,10 +56,16 @@ enum class ZenScreen {
     SPECIAL_MENU,
     PLAYING,
     RESULTS,
+    MISTAKE_REVIEW,
     REVISION,
     STATS,
     HISTORY,
     SETTINGS
+}
+
+enum class MistakeReviewScope {
+    SESSION,
+    ALL_TIME
 }
 
 enum class FeedbackType {
@@ -58,6 +82,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     private val repository = ZenMathRepository(db.dao(), preferencesManager)
 
     init {
+        com.example.data.ConstantsData.preload(application)
         val settings = preferencesManager.loadSettings()
         if (settings.notificationsEnabled) {
             NotificationScheduler.scheduleReminders(application, settings.notificationTimes)
@@ -95,6 +120,9 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     private val _mixedOps = MutableStateFlow(listOf(true, true, true, true)) // +, -, *, /
     val mixedOps: StateFlow<List<Boolean>> = _mixedOps.asStateFlow()
 
+    private val _multiplicationNumberType = MutableStateFlow(MultiplicationNumberType.INTEGERS_ONLY)
+    val multiplicationNumberType: StateFlow<MultiplicationNumberType> = _multiplicationNumberType.asStateFlow()
+
     private val _tableRange = MutableStateFlow(Pair(1, 10))
     val tableRange: StateFlow<Pair<Int, Int>> = _tableRange.asStateFlow()
 
@@ -103,6 +131,9 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     private val _customSquareRange = MutableStateFlow(Pair(1, 25))
     val customSquareRange: StateFlow<Pair<Int, Int>> = _customSquareRange.asStateFlow()
+
+    private val _squaresSubtype = MutableStateFlow(SquaresSubtype.ALL)
+    val squaresSubtype: StateFlow<SquaresSubtype> = _squaresSubtype.asStateFlow()
 
     private val _sqrtRangeType = MutableStateFlow("fixed")
     val sqrtRangeType: StateFlow<String> = _sqrtRangeType.asStateFlow()
@@ -115,6 +146,76 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     private val _fractionNumRange = MutableStateFlow(Pair(1, 9))
     val fractionNumRange: StateFlow<Pair<Int, Int>> = _fractionNumRange.asStateFlow()
+
+    private val _fractionUseCourseValues = MutableStateFlow(false)
+    val fractionUseCourseValues: StateFlow<Boolean> = _fractionUseCourseValues.asStateFlow()
+
+    // Phase 3 & Phase 5 Setup Configuration
+    private val _memoryDirection = MutableStateFlow(MemoryDirection.MIXED)
+    val memoryDirection: StateFlow<MemoryDirection> = _memoryDirection.asStateFlow()
+
+    private val _memoryCategories = MutableStateFlow(MemoryTableCategory.entries.toSet())
+    val memoryCategories: StateFlow<Set<MemoryTableCategory>> = _memoryCategories.asStateFlow()
+
+    private val _sciNotationSubtype = MutableStateFlow(SciNotationSubtype.ALL)
+    val sciNotationSubtype: StateFlow<SciNotationSubtype> = _sciNotationSubtype.asStateFlow()
+
+    private val _phSubType = MutableStateFlow(PhSubType.ALL)
+    val phSubType: StateFlow<PhSubType> = _phSubType.asStateFlow()
+
+    private val _compositeLogRootSubtype = MutableStateFlow(CompositeLogRootSubtype.ALL)
+    val compositeLogRootSubtype: StateFlow<CompositeLogRootSubtype> = _compositeLogRootSubtype.asStateFlow()
+
+    private val _cubesPowersSubtype = MutableStateFlow(CubesPowersSubtype.ALL)
+    val cubesPowersSubtype: StateFlow<CubesPowersSubtype> = _cubesPowersSubtype.asStateFlow()
+
+    private val _cubeRange = MutableStateFlow(Pair(1, 15))
+    val cubeRange: StateFlow<Pair<Int, Int>> = _cubeRange.asStateFlow()
+
+    private val _mcqEnabled = MutableStateFlow(false)
+    val mcqEnabled: StateFlow<Boolean> = _mcqEnabled.asStateFlow()
+
+    private val _speedRoundDurationMin = MutableStateFlow(1)
+    val speedRoundDurationMin: StateFlow<Int> = _speedRoundDurationMin.asStateFlow()
+
+    private val _speedRoundTopics = MutableStateFlow(
+        setOf(
+            GameMode.ADDITION,
+            GameMode.SUBTRACTION,
+            GameMode.MULTIPLICATION,
+            GameMode.DIVISION,
+            GameMode.MEMORY_TABLES,
+            GameMode.SCIENTIFIC_NOTATION,
+            GameMode.PH_POH
+        )
+    )
+    val speedRoundTopics: StateFlow<Set<GameMode>> = _speedRoundTopics.asStateFlow()
+
+    private val _constantSubjects = MutableStateFlow<Set<String>>(emptySet())
+    val constantSubjects: StateFlow<Set<String>> = _constantSubjects.asStateFlow()
+
+    private val _constantsIncludeAlternateUnits = MutableStateFlow(false)
+    val constantsIncludeAlternateUnits: StateFlow<Boolean> = _constantsIncludeAlternateUnits.asStateFlow()
+
+    private val _constantsSelectedPapers = MutableStateFlow<Set<com.example.data.HscPaper>>(emptySet())
+    val constantsSelectedPapers: StateFlow<Set<com.example.data.HscPaper>> = _constantsSelectedPapers.asStateFlow()
+
+    private val _constantsSelectedChapters = MutableStateFlow<Set<String>>(emptySet())
+    val constantsSelectedChapters: StateFlow<Set<String>> = _constantsSelectedChapters.asStateFlow()
+
+    private val _constantsSelectedReliability = MutableStateFlow<Set<com.example.data.ReliabilityClass>>(
+        com.example.data.ReliabilityClass.entries.toSet()
+    )
+    val constantsSelectedReliability: StateFlow<Set<com.example.data.ReliabilityClass>> = _constantsSelectedReliability.asStateFlow()
+
+    private val _constantsIncludeMath = MutableStateFlow(true)
+    val constantsIncludeMath: StateFlow<Boolean> = _constantsIncludeMath.asStateFlow()
+
+    private val _constantsMathOnly = MutableStateFlow(false)
+    val constantsMathOnly: StateFlow<Boolean> = _constantsMathOnly.asStateFlow()
+
+    private val _constantsMathSubtype = MutableStateFlow(MathConstantSubtype.ALL)
+    val constantsMathSubtype: StateFlow<MathConstantSubtype> = _constantsMathSubtype.asStateFlow()
 
     // Active Gameplay State
     private val _currentQuestionIndex = MutableStateFlow(1)
@@ -135,6 +236,12 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     private val _feedback = MutableStateFlow(FeedbackType.NONE)
     val feedback: StateFlow<FeedbackType> = _feedback.asStateFlow()
 
+    private val _hintRevealed = MutableStateFlow(false)
+    val hintRevealed: StateFlow<Boolean> = _hintRevealed.asStateFlow()
+
+    private val _waitingForManualNext = MutableStateFlow(false)
+    val waitingForManualNext: StateFlow<Boolean> = _waitingForManualNext.asStateFlow()
+
     private val _score = MutableStateFlow(0)
     val score: StateFlow<Int> = _score.asStateFlow()
 
@@ -147,6 +254,12 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     // Sessions & Stats State
     private val _sessions = MutableStateFlow<List<SessionEntity>>(emptyList())
     val sessions: StateFlow<List<SessionEntity>> = _sessions.asStateFlow()
+
+    private val _allQuestions = MutableStateFlow<List<QuestionRecordEntity>>(emptyList())
+    val allQuestions: StateFlow<List<QuestionRecordEntity>> = _allQuestions.asStateFlow()
+
+    private val _weakSpotsSummary = MutableStateFlow(WeakSpotsSummary(emptyList(), emptyList()))
+    val weakSpotsSummary: StateFlow<WeakSpotsSummary> = _weakSpotsSummary.asStateFlow()
 
     private val _statsData = MutableStateFlow(
         StatsData(0, 0, 0, 0.0, 0.0, 0, emptyMap())
@@ -162,10 +275,29 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     private val _historyFilter = MutableStateFlow("all")
     val historyFilter: StateFlow<String> = _historyFilter.asStateFlow()
 
+    // Mistake Review & Replay State
+    private val _mistakeReviewScope = MutableStateFlow(MistakeReviewScope.SESSION)
+    val mistakeReviewScope: StateFlow<MistakeReviewScope> = _mistakeReviewScope.asStateFlow()
+
+    private val _mistakeIncludeResolved = MutableStateFlow(false)
+    val mistakeIncludeResolved: StateFlow<Boolean> = _mistakeIncludeResolved.asStateFlow()
+
+    private val _lastCompletedSessionId = MutableStateFlow<String?>(null)
+    val lastCompletedSessionId: StateFlow<String?> = _lastCompletedSessionId.asStateFlow()
+
+    private val _replayQueueSize = MutableStateFlow(0)
+    val replayQueueSize: StateFlow<Int> = _replayQueueSize.asStateFlow()
+
+    private var activeMistakeQueue: List<MistakeItem> = emptyList()
+    private var activeMistakeScopeLabel: String? = null
+    private var activeMistakeSourceSessionId: String? = null
+
     // Timers
     private var timerJob: Job? = null
     private var questionStartTimeMs: Long = 0L
+    private var sessionStartTimeMs: Long = 0L
     private var isProcessingAnswer: Boolean = false
+    private var currentEffectiveDrillMode: GameMode = GameMode.ADDITION
 
     init {
         // Collect sessions and update stats
@@ -175,6 +307,13 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
                 _statsData.value = repository.computeStats(sessionList)
                 _recentPerformance.value = repository.getRecentPerformance(sessionList, 7)
                 _horizonWaveBuckets.value = repository.getHorizonWaveBuckets(sessionList, 10)
+                _weakSpotsSummary.value = repository.computeWeakSpots(_allQuestions.value, sessionList)
+            }
+        }
+        viewModelScope.launch {
+            repository.getAllQuestionsFlow().collect { qList ->
+                _allQuestions.value = qList
+                _weakSpotsSummary.value = repository.computeWeakSpots(qList, _sessions.value)
             }
         }
     }
@@ -183,6 +322,14 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     fun navigateTo(screen: ZenScreen) {
         stopTimer()
         _currentScreen.value = screen
+        when (screen) {
+            ZenScreen.MENU -> _selectedTab.value = MainTab.PRACTICE
+            ZenScreen.REVISION -> _selectedTab.value = MainTab.REVISION
+            ZenScreen.HISTORY -> _selectedTab.value = MainTab.HISTORY
+            ZenScreen.STATS -> _selectedTab.value = MainTab.STATS
+            ZenScreen.SETTINGS -> _selectedTab.value = MainTab.SETTINGS
+            else -> {}
+        }
     }
 
     fun selectTab(tab: MainTab) {
@@ -198,6 +345,9 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     fun onSelectMode(mode: GameMode) {
         _selectedMode.value = mode
+        _allowRemainder.value = false
+        _allowNegativeResults.value = false
+        _mcqEnabled.value = false
         if (mode == GameMode.MULTIPLICATION_TABLE || mode == GameMode.FACTOR_FINDING) {
             _currentScreen.value = ZenScreen.SPECIAL_MENU
         } else {
@@ -210,14 +360,91 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     fun setAllowRemainder(v: Boolean) { _allowRemainder.value = v }
     fun setAllowNegativeResults(v: Boolean) { _allowNegativeResults.value = v }
     fun setMixedOps(ops: List<Boolean>) { _mixedOps.value = ops }
+    fun setMultiplicationNumberType(type: MultiplicationNumberType) { _multiplicationNumberType.value = type }
     fun setTableRange(range: Pair<Int, Int>) { _tableRange.value = range }
     fun setSquareRangeType(type: String) { _squareRangeType.value = type }
     fun setCustomSquareRange(range: Pair<Int, Int>) { _customSquareRange.value = range }
+    fun setSquaresSubtype(sub: SquaresSubtype) { _squaresSubtype.value = sub }
     fun setSqrtRangeType(type: String) { _sqrtRangeType.value = type }
     fun setCustomSqrtRange(range: Pair<Int, Int>) { _customSqrtRange.value = range }
     fun setFractionDenRange(range: Pair<Int, Int>) { _fractionDenRange.value = range }
     fun setFractionNumRange(range: Pair<Int, Int>) { _fractionNumRange.value = range }
+    fun setFractionUseCourseValues(v: Boolean) { _fractionUseCourseValues.value = v }
+    fun setMemoryDirection(dir: MemoryDirection) { _memoryDirection.value = dir }
+    fun setMemoryCategories(cats: Set<MemoryTableCategory>) {
+        if (cats.isNotEmpty()) _memoryCategories.value = cats
+    }
+    fun setSciNotationSubtype(sub: SciNotationSubtype) { _sciNotationSubtype.value = sub }
+    fun setPhSubType(sub: PhSubType) { _phSubType.value = sub }
+    fun setCompositeLogRootSubtype(sub: CompositeLogRootSubtype) { _compositeLogRootSubtype.value = sub }
+    fun setCubesPowersSubtype(sub: CubesPowersSubtype) { _cubesPowersSubtype.value = sub }
+    fun setCubeRange(range: Pair<Int, Int>) { _cubeRange.value = range }
+    fun setMcqEnabled(enabled: Boolean) { _mcqEnabled.value = enabled }
+    fun setSpeedRoundDurationMin(mins: Int) { _speedRoundDurationMin.value = mins.coerceIn(1, 5) }
+    fun setSpeedRoundTopics(topics: Set<GameMode>) {
+        if (topics.isNotEmpty()) _speedRoundTopics.value = topics
+    }
+    fun setConstantSubjects(subjects: Set<String>) { _constantSubjects.value = subjects }
+    fun setConstantsIncludeAlternateUnits(include: Boolean) { _constantsIncludeAlternateUnits.value = include }
+    fun setConstantsSelectedPapers(papers: Set<com.example.data.HscPaper>) { _constantsSelectedPapers.value = papers }
+    fun setConstantsSelectedChapters(chapters: Set<String>) { _constantsSelectedChapters.value = chapters }
+    fun setConstantsSelectedReliability(rels: Set<com.example.data.ReliabilityClass>) { _constantsSelectedReliability.value = rels }
+    fun setConstantsIncludeMath(include: Boolean) { _constantsIncludeMath.value = include }
+    fun setConstantsMathOnly(mathOnly: Boolean) { _constantsMathOnly.value = mathOnly }
+    fun setConstantsMathSubtype(sub: MathConstantSubtype) { _constantsMathSubtype.value = sub }
     fun setHistoryFilter(filter: String) { _historyFilter.value = filter }
+    fun setMistakeIncludeResolved(include: Boolean) { _mistakeIncludeResolved.value = include }
+
+    fun openSessionMistakeReview() {
+        stopTimer()
+        _mistakeReviewScope.value = MistakeReviewScope.SESSION
+        _currentScreen.value = ZenScreen.MISTAKE_REVIEW
+    }
+
+    fun openAllTimeMistakeReview() {
+        stopTimer()
+        _mistakeReviewScope.value = MistakeReviewScope.ALL_TIME
+        _currentScreen.value = ZenScreen.MISTAKE_REVIEW
+    }
+
+    fun startMistakeReviewSession(
+        items: List<MistakeItem>,
+        scopeLabel: String,
+        sourceSessionId: String? = null
+    ) {
+        if (items.isEmpty()) return
+        activeMistakeQueue = items
+        activeMistakeScopeLabel = scopeLabel
+        activeMistakeSourceSessionId = sourceSessionId
+        _replayQueueSize.value = items.size
+        _selectedMode.value = GameMode.MISTAKE_REVIEW
+        _mcqEnabled.value = false
+        startGame()
+    }
+
+    fun revealHint() {
+        _hintRevealed.value = true
+    }
+
+    fun onManualNextClicked() {
+        if (!_waitingForManualNext.value) return
+        _waitingForManualNext.value = false
+        advanceToNext()
+    }
+
+    fun startWeakSpotsPractice() {
+        _selectedMode.value = GameMode.WEAK_SPOTS
+        _allowRemainder.value = false
+        _allowNegativeResults.value = false
+        _mcqEnabled.value = false
+        startGame()
+    }
+
+    fun selectMcqOption(option: String) {
+        if (isProcessingAnswer || _feedback.value != FeedbackType.NONE) return
+        _userInput.value = option
+        submitAnswer()
+    }
 
     // Gameplay
     fun startGame() {
@@ -227,8 +454,11 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
         _currentQuestionIndex.value = 1
         _userInput.value = ""
         _feedback.value = FeedbackType.NONE
+        _hintRevealed.value = false
+        _waitingForManualNext.value = false
         isProcessingAnswer = false
 
+        sessionStartTimeMs = MonotonicClock.nowMs()
         generateNextQuestion(1)
         _currentScreen.value = ZenScreen.PLAYING
         startTimer()
@@ -236,22 +466,43 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     private fun startTimer() {
         timerJob?.cancel()
-        questionStartTimeMs = System.currentTimeMillis()
-        val limit = settingsFlow.value.timeLimit
-        _timeRemaining.value = limit
+        questionStartTimeMs = MonotonicClock.nowMs()
         _currentQuestionElapsedMs.value = 0L
 
-        timerJob = viewModelScope.launch {
-            while (true) {
-                delay(100L)
-                val elapsed = System.currentTimeMillis() - questionStartTimeMs
-                _currentQuestionElapsedMs.value = elapsed
-                val remaining = (limit - (elapsed / 1000).toInt()).coerceAtLeast(0)
-                _timeRemaining.value = remaining
+        if (_selectedMode.value == GameMode.SPEED_ROUND) {
+            val totalSec = _speedRoundDurationMin.value * 60
+            _timeRemaining.value = totalSec
+            timerJob = viewModelScope.launch {
+                while (true) {
+                    delay(100L)
+                    val now = MonotonicClock.nowMs()
+                    val qElapsed = (now - questionStartTimeMs).coerceAtLeast(0L)
+                    _currentQuestionElapsedMs.value = qElapsed
+                    val sessionElapsedSec = ((now - sessionStartTimeMs).coerceAtLeast(0L) / 1000L).toInt()
+                    val remaining = (totalSec - sessionElapsedSec).coerceAtLeast(0)
+                    _timeRemaining.value = remaining
+                    if (remaining == 0) {
+                        stopTimer()
+                        completeSession()
+                        break
+                    }
+                }
+            }
+        } else {
+            val limit = settingsFlow.value.timeLimit
+            _timeRemaining.value = limit
+            timerJob = viewModelScope.launch {
+                while (true) {
+                    delay(100L)
+                    val elapsed = (MonotonicClock.nowMs() - questionStartTimeMs).coerceAtLeast(0L)
+                    _currentQuestionElapsedMs.value = elapsed
+                    val remaining = (limit - (elapsed / 1000L).toInt()).coerceAtLeast(0)
+                    _timeRemaining.value = remaining
 
-                if (remaining == 0 && _feedback.value == FeedbackType.NONE && !isProcessingAnswer) {
-                    handleTimeout()
-                    break
+                    if (remaining == 0 && _feedback.value == FeedbackType.NONE && !isProcessingAnswer) {
+                        handleTimeout()
+                        break
+                    }
                 }
             }
         }
@@ -263,38 +514,86 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun handleKeyPress(key: String) {
+        if (_waitingForManualNext.value) {
+            if (key == "enter") {
+                onManualNextClicked()
+            }
+            return
+        }
         if (_feedback.value != FeedbackType.NONE || isProcessingAnswer) return
+        val marker = ScientificInputParser.SCI_MARKER
 
         when (key) {
             "enter" -> submitAnswer()
             "backspace" -> {
-                if (_userInput.value.isNotEmpty()) {
-                    _userInput.value = _userInput.value.dropLast(1)
+                val current = _userInput.value
+                if (current.isNotEmpty()) {
+                    _userInput.value = if (current.endsWith(marker)) {
+                        current.dropLast(marker.length)
+                    } else {
+                        current.dropLast(1)
+                    }
+                }
+            }
+            "sci" -> {
+                val current = _userInput.value
+                if (!current.contains(marker) && !current.contains("/") && current.length + marker.length <= ScientificInputParser.MAX_INPUT_LENGTH) {
+                    _userInput.value = current + marker
                 }
             }
             "-" -> {
-                val mode = _selectedMode.value
-                val allowNeg = _allowNegativeResults.value
-                if ((mode == GameMode.SUBTRACTION && allowNeg) ||
-                    mode in listOf(GameMode.CHAIN_CALCULATION, GameMode.APPROXIMATION, GameMode.NUMBER_SERIES)
-                ) {
-                    val current = _userInput.value
-                    _userInput.value = if (current.startsWith("-")) current.drop(1) else "-$current"
+                val current = _userInput.value
+                val markerIdx = current.indexOf(marker)
+                if (markerIdx >= 0) {
+                    // Toggle minus on the exponent part
+                    val mantissaPart = current.substring(0, markerIdx + marker.length)
+                    val expPart = current.substring(markerIdx + marker.length)
+                    _userInput.value = if (expPart.startsWith("-")) {
+                        mantissaPart + expPart.drop(1)
+                    } else {
+                        "$mantissaPart-$expPart"
+                    }
+                } else {
+                    val mode = _selectedMode.value
+                    val allowNeg = _allowNegativeResults.value
+                    if ((mode == GameMode.SUBTRACTION && allowNeg) ||
+                        (mode == GameMode.MIXED && allowNeg) ||
+                        mode in listOf(
+                            GameMode.CHAIN_CALCULATION,
+                            GameMode.APPROXIMATION,
+                            GameMode.NUMBER_SERIES,
+                            GameMode.SCIENTIFIC_NOTATION,
+                            GameMode.COMPOSITE_LOGS_ROOTS,
+                            GameMode.CONSTANTS,
+                            GameMode.SPEED_ROUND,
+                            GameMode.WEAK_SPOTS,
+                            GameMode.MISTAKE_REVIEW
+                        )
+                    ) {
+                        _userInput.value = if (current.startsWith("-")) current.drop(1) else "-$current"
+                    }
                 }
             }
             "/" -> {
-                if (_selectedMode.value == GameMode.FRACTION && !_userInput.value.contains("/") && _userInput.value.isNotEmpty()) {
+                val mode = _selectedMode.value
+                val prob = _currentProblem.value
+                val allowSlash = mode == GameMode.FRACTION ||
+                    mode == GameMode.MATH_CONSTANTS ||
+                    prob?.topicTag?.startsWith("math-constant-") == true ||
+                    (prob?.answerSpec as? AnswerSpec.FractionSpec)?.isFractionToDecimal == false
+                if (allowSlash && !_userInput.value.contains("/") && !_userInput.value.contains(marker) && _userInput.value.isNotEmpty()) {
                     _userInput.value = _userInput.value + "/"
                 }
             }
             "." -> {
-                if (!_userInput.value.contains(".") && !_userInput.value.contains("/")) {
-                    _userInput.value = _userInput.value + "."
+                val current = _userInput.value
+                if (!current.contains(marker) && !current.contains(".") && !current.contains("/")) {
+                    _userInput.value = current + "."
                 }
             }
             else -> {
                 if (key.length == 1 && key[0].isDigit()) {
-                    if (_userInput.value.length < 12) {
+                    if (_userInput.value.length < ScientificInputParser.MAX_INPUT_LENGTH) {
                         _userInput.value = _userInput.value + key
                     }
                 }
@@ -304,44 +603,34 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     fun submitAnswer() {
         if (isProcessingAnswer || _feedback.value != FeedbackType.NONE || _userInput.value.isEmpty()) return
-        isProcessingAnswer = true
-        stopTimer()
-
         val problem = _currentProblem.value ?: return
         val input = _userInput.value.trim()
-        val mode = _selectedMode.value
 
-        var isCorrect = false
-        if (mode == GameMode.FRACTION) {
-            if (!problem.answer.contains("/")) {
-                // Expected answer is decimal
-                val u = input.toDoubleOrNull()
-                val c = problem.answer.toDoubleOrNull()
-                isCorrect = u != null && c != null && abs(u - c) < 0.001
-            } else {
-                // Expected answer is fraction string (e.g. "3/4")
-                if (input == problem.answer) {
-                    isCorrect = true
-                } else if (input.contains("/")) {
-                    val partsU = input.split("/")
-                    val partsC = problem.answer.split("/")
-                    val uNum = partsU.getOrNull(0)?.toDoubleOrNull()
-                    val uDen = partsU.getOrNull(1)?.toDoubleOrNull()
-                    val cNum = partsC.getOrNull(0)?.toDoubleOrNull()
-                    val cDen = partsC.getOrNull(1)?.toDoubleOrNull()
-                    if (uNum != null && uDen != null && cNum != null && cDen != null && uDen != 0.0 && cDen != 0.0) {
-                        isCorrect = abs((uNum / uDen) - (cNum / cDen)) < 0.0001
-                    }
+        // Ignore malformed numeric/scientific input rather than crashing or penalizing an incomplete exponent
+        val isMalformed = when (val spec = problem.answerSpec) {
+            is AnswerSpec.Choice -> input.isEmpty()
+            is AnswerSpec.FractionSpec -> {
+                if (spec.isFractionToDecimal) {
+                    ScientificInputParser.parse(input) == null
+                } else {
+                    input.endsWith("/") || input.startsWith("/")
                 }
             }
-        } else if (mode == GameMode.DIVISION && _allowRemainder.value) {
-            val u = input.toDoubleOrNull()
-            isCorrect = u != null && abs(u - problem.numericAnswer) < 0.001
-        } else {
-            val u = input.toLongOrNull()
-            val c = problem.numericAnswer.toLong()
-            isCorrect = u != null && u == c
+            else -> ScientificInputParser.parse(input) == null
         }
+        if (isMalformed) return
+
+        val isSpeedRound = _selectedMode.value == GameMode.SPEED_ROUND
+        isProcessingAnswer = true
+        if (!isSpeedRound) {
+            stopTimer()
+        }
+
+        val isCorrect = AnswerChecker.check(
+            userInput = input,
+            spec = problem.answerSpec,
+            preset = settingsFlow.value.tolerancePreset
+        )
 
         recordResult(isCorrect, input, timedOut = false)
         _feedback.value = if (isCorrect) FeedbackType.CORRECT else FeedbackType.INCORRECT
@@ -354,9 +643,24 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
             _streak.value = 0
         }
 
-        viewModelScope.launch {
-            delay(800L)
-            advanceToNext()
+        if (isSpeedRound) {
+            viewModelScope.launch {
+                delay(200L)
+                if (_currentScreen.value == ZenScreen.PLAYING) {
+                    val nextIdx = _currentQuestionIndex.value + 1
+                    _currentQuestionIndex.value = nextIdx
+                    questionStartTimeMs = MonotonicClock.nowMs()
+                    _currentQuestionElapsedMs.value = 0L
+                    generateNextQuestion(nextIdx)
+                }
+            }
+        } else if (!isCorrect) {
+            _waitingForManualNext.value = true
+        } else {
+            viewModelScope.launch {
+                delay(800L)
+                advanceToNext()
+            }
         }
     }
 
@@ -369,19 +673,32 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
         _feedback.value = FeedbackType.TIMEOUT
         _streak.value = 0
 
-        viewModelScope.launch {
-            delay(1200L)
-            advanceToNext()
+        val isSpeedRound = _selectedMode.value == GameMode.SPEED_ROUND
+        if (isSpeedRound) {
+            viewModelScope.launch {
+                delay(200L)
+                advanceToNext()
+            }
+        } else {
+            _waitingForManualNext.value = true
         }
     }
 
     private fun recordResult(isCorrect: Boolean, userAns: String?, timedOut: Boolean) {
         val problem = _currentProblem.value ?: return
-        val elapsedSec = if (timedOut) {
-            settingsFlow.value.timeLimit
+        val elapsedMs = if (timedOut) {
+            settingsFlow.value.timeLimit.toLong() * 1000L
         } else {
-            ((System.currentTimeMillis() - questionStartTimeMs) / 1000).toInt().coerceAtLeast(1)
+            (MonotonicClock.nowMs() - questionStartTimeMs).coerceAtLeast(1L)
         }
+        val elapsedSec = ((elapsedMs + 500L) / 1000L).toInt().coerceAtLeast(1)
+
+        val resolvedDrillMode = TopicTagResolver.resolveDrillMode(
+            topicTag = problem.topicTag,
+            modeId = currentEffectiveDrillMode.id
+        ).id
+        val answerFormat = if (problem.mcqOptions != null || problem.answerSpec is AnswerSpec.Choice) "mcq" else "typed"
+        val encodedProblem = ProblemCodec.encode(problem)
 
         val result = QuestionResult(
             num1 = problem.num1,
@@ -391,7 +708,16 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
             userAnswer = userAns,
             isCorrect = isCorrect,
             timeTaken = elapsedSec,
-            timedOut = timedOut
+            timedOut = timedOut,
+            timeTakenMs = elapsedMs,
+            questionText = problem.questionDisplay,
+            topicTag = problem.topicTag,
+            hintUsed = _hintRevealed.value,
+            solutionSteps = problem.solutionSteps,
+            unitText = problem.unitText,
+            drillModeId = resolvedDrillMode,
+            answerFormat = answerFormat,
+            problemJson = encodedProblem
         )
         _questionResults.value = _questionResults.value + result
         if (isCorrect) {
@@ -400,7 +726,11 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun advanceToNext() {
-        val totalQ = settingsFlow.value.totalQuestions
+        val totalQ = if (_selectedMode.value == GameMode.MISTAKE_REVIEW) {
+            activeMistakeQueue.size.coerceAtLeast(1)
+        } else {
+            settingsFlow.value.totalQuestions
+        }
         val currentIndex = _currentQuestionIndex.value
 
         if (currentIndex >= totalQ) {
@@ -417,13 +747,27 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
         val results = _questionResults.value
         val totalQ = results.size
         val correctCount = results.count { it.isCorrect }
-        val avgTimeMs = if (totalQ > 0) results.sumOf { it.timeTaken.toLong() * 1000L } / totalQ.toDouble() else 0.0
-        val durationTotal = results.sumOf { it.timeTaken.toDouble() }
+        val avgTimeMs = if (totalQ > 0) results.sumOf { it.timeTakenMs }.toDouble() / totalQ.toDouble() else 0.0
+        val durationTotal = results.sumOf { it.timeTakenMs }.toDouble() / 1000.0
 
         val sessionId = UUID.randomUUID().toString()
-        val isoDate = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-            timeZone = TimeZone.getTimeZone("UTC")
-        }.format(Date())
+        _lastCompletedSessionId.value = sessionId
+        val nowMs = System.currentTimeMillis()
+        val isoDate = DateBucketUtils.nowUtcIso(nowMs)
+        val localDate = DateBucketUtils.formatLocalDate(nowMs)
+
+        val isMistakeReview = _selectedMode.value == GameMode.MISTAKE_REVIEW
+        val sessionType = when (_selectedMode.value) {
+            GameMode.SPEED_ROUND -> SessionEntity.SESSION_TYPE_SPEED_ROUND
+            GameMode.WEAK_SPOTS -> SessionEntity.SESSION_TYPE_WEAK_SPOTS
+            GameMode.MISTAKE_REVIEW -> SessionEntity.SESSION_TYPE_MISTAKE_REVIEW
+            else -> SessionEntity.SESSION_TYPE_NORMAL
+        }
+        val finalDuration = if (_selectedMode.value == GameMode.SPEED_ROUND) {
+            _speedRoundDurationMin.value * 60.0
+        } else {
+            durationTotal
+        }
 
         val sessionEntity = SessionEntity(
             id = sessionId,
@@ -432,8 +776,12 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
             totalQuestions = totalQ,
             correct = correctCount,
             avgTimeMs = avgTimeMs,
-            difficulty = _difficulty.value.key,
-            duration = durationTotal
+            difficulty = if (isMistakeReview) "mixed" else _difficulty.value.key,
+            duration = finalDuration,
+            localDate = localDate,
+            sessionType = sessionType,
+            sourceSessionId = if (isMistakeReview) activeMistakeSourceSessionId else null,
+            scopeLabel = if (isMistakeReview) activeMistakeScopeLabel.orEmpty() else ""
         )
 
         val questionEntities = results.map { r ->
@@ -444,59 +792,115 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
                 operation = r.operation,
                 correctAnswer = r.correctAnswer,
                 userAnswer = r.userAnswer,
-                timeMs = (r.timeTaken * 1000).toLong(),
+                timeMs = r.timeTakenMs,
                 isCorrect = r.isCorrect,
                 mode = _selectedMode.value.id,
-                difficulty = _difficulty.value.key
+                difficulty = if (isMistakeReview) "mixed" else _difficulty.value.key,
+                questionText = r.questionText,
+                topicTag = r.topicTag,
+                hintUsed = r.hintUsed,
+                drillMode = r.drillModeId.ifBlank {
+                    TopicTagResolver.resolveDrillMode(r.topicTag, _selectedMode.value.id).id
+                },
+                answerFormat = r.answerFormat.ifBlank { "typed" },
+                problemJson = r.problemJson
             )
         }
 
+        val countsAsFullSession = shouldCountAsFullSession(
+            isMistakeReview = isMistakeReview,
+            totalQuestionsInRun = totalQ,
+            allottedSessionQuestions = settingsFlow.value.totalQuestions
+        )
+
         viewModelScope.launch {
-            repository.insertSession(sessionEntity, questionEntities)
+            if (countsAsFullSession) {
+                repository.insertSession(sessionEntity, questionEntities)
+            } else {
+                // Still record question attempts so resolved mistakes update in Weak Spots / Mistake Review,
+                // without adding a session card in History or incrementing Total Sessions.
+                repository.insertQuestionsOnly(questionEntities)
+            }
         }
 
-        preferencesManager.incrementDailyProgress()
+        if (countsAsFullSession) {
+            preferencesManager.incrementDailyProgress()
+        }
 
-        // Adaptive Difficulty auto-escalation
-        if (settingsFlow.value.adaptiveDifficulty && totalQ > 0) {
+        // Adaptive Difficulty auto-escalation and step-down (skipped for Mistake Review)
+        if (!isMistakeReview && settingsFlow.value.adaptiveDifficulty && totalQ > 0) {
             val accuracy = correctCount.toDouble() / totalQ.toDouble()
-            if (accuracy >= 0.85) {
-                when (_difficulty.value) {
-                    Difficulty.EASY -> _difficulty.value = Difficulty.MEDIUM
-                    Difficulty.MEDIUM -> _difficulty.value = Difficulty.HARD
-                    Difficulty.HARD -> {
-                        if (_digits.value < 4) {
-                            _digits.value = _digits.value + 1
-                        }
-                    }
-                }
-            }
+            applyAdaptiveDifficulty(accuracy)
         }
 
         _currentScreen.value = ZenScreen.RESULTS
     }
 
+    internal fun applyAdaptiveDifficulty(accuracy: Double) {
+        if (accuracy >= 0.85) {
+            when (_difficulty.value) {
+                Difficulty.EASY -> _difficulty.value = Difficulty.MEDIUM
+                Difficulty.MEDIUM -> _difficulty.value = Difficulty.HARD
+                Difficulty.HARD -> {
+                    if (_digits.value < 4) {
+                        _digits.value = _digits.value + 1
+                    }
+                }
+            }
+        } else if (accuracy < 0.50) {
+            when (_difficulty.value) {
+                Difficulty.HARD -> _difficulty.value = Difficulty.MEDIUM
+                Difficulty.MEDIUM -> _difficulty.value = Difficulty.EASY
+                Difficulty.EASY -> {
+                    if (_digits.value > 1) {
+                        _digits.value = _digits.value - 1
+                    }
+                }
+            }
+        }
+    }
+
     private fun generateNextQuestion(index: Int) {
-        val mode = _selectedMode.value
+        val outerMode = _selectedMode.value
+        if (outerMode == GameMode.MISTAKE_REVIEW && activeMistakeQueue.isNotEmpty()) {
+            val item = activeMistakeQueue.getOrElse(index - 1) { activeMistakeQueue.last() }
+            currentEffectiveDrillMode = item.drillMode
+            _currentProblem.value = item.problem.copy(mcqOptions = null)
+            _userInput.value = ""
+            _feedback.value = FeedbackType.NONE
+            _hintRevealed.value = false
+            _waitingForManualNext.value = false
+            isProcessingAnswer = false
+            return
+        }
+        val effectiveMode = when (outerMode) {
+            GameMode.SPEED_ROUND -> {
+                val pool = _speedRoundTopics.value.ifEmpty { setOf(GameMode.ADDITION) }
+                pool.random()
+            }
+            GameMode.WEAK_SPOTS -> pickWeakSpotMode()
+            else -> outerMode
+        }
+        currentEffectiveDrillMode = effectiveMode
         val diff = _difficulty.value
         val digitsVal = _digits.value
 
-        val problem: MathProblem = when (mode) {
+        val baseProblem: MathProblem = when (effectiveMode) {
             GameMode.ADDITION -> QuestionGenerator.generateStandardQuestion("+", digitsVal, diff, _allowRemainder.value, _allowNegativeResults.value)
             GameMode.SUBTRACTION -> QuestionGenerator.generateStandardQuestion("-", digitsVal, diff, _allowRemainder.value, _allowNegativeResults.value)
-            GameMode.MULTIPLICATION -> QuestionGenerator.generateStandardQuestion("*", digitsVal, diff, _allowRemainder.value, _allowNegativeResults.value)
+            GameMode.MULTIPLICATION -> QuestionGenerator.generateStandardQuestion("*", digitsVal, diff, _allowRemainder.value, _allowNegativeResults.value, _multiplicationNumberType.value)
             GameMode.DIVISION -> QuestionGenerator.generateStandardQuestion("/", digitsVal, diff, _allowRemainder.value, _allowNegativeResults.value)
             GameMode.MIXED -> {
                 val ops = listOf("+", "-", "*", "/")
                 val enabled = ops.filterIndexed { i, _ -> _mixedOps.value.getOrElse(i) { true } }
                 val op = if (enabled.isNotEmpty()) enabled.random() else "+"
-                QuestionGenerator.generateStandardQuestion(op, digitsVal, diff, _allowRemainder.value, _allowNegativeResults.value)
+                QuestionGenerator.generateStandardQuestion(op, digitsVal, diff, _allowRemainder.value, _allowNegativeResults.value, _multiplicationNumberType.value)
             }
             GameMode.MULTIPLICATION_TABLE -> QuestionGenerator.generateTableQuestion(_tableRange.value)
             GameMode.FACTOR_FINDING -> QuestionGenerator.generateFactorFindingQuestion(_tableRange.value)
             GameMode.SQUARE -> {
                 val range = if (_squareRangeType.value == "fixed") Pair(1, 25) else _customSquareRange.value
-                QuestionGenerator.generateSquareQuestion(range)
+                QuestionGenerator.generateSquaresQuestion(_squaresSubtype.value, range)
             }
             GameMode.SQUARE_ROOT -> {
                 val range = if (_sqrtRangeType.value == "custom") _customSqrtRange.value else null
@@ -508,30 +912,105 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
             GameMode.RATIO -> QuestionGenerator.generateRatioQuestion(diff)
             GameMode.CHAIN_CALCULATION -> QuestionGenerator.generateChainCalculationQuestion(diff)
             GameMode.FRACTION -> {
+                val useCourse = _fractionUseCourseValues.value
                 val gen = FractionsPool.generateFractionQuestion(
                     _fractionNumRange.value.first, _fractionNumRange.value.second,
-                    _fractionDenRange.value.first, _fractionDenRange.value.second
+                    _fractionDenRange.value.first, _fractionDenRange.value.second,
+                    useCourseValues = useCourse
                 )
                 MathProblem(
-                    num1 = 0.0,
-                    num2 = 0.0,
+                    num1 = gen.numerator.toDouble(),
+                    num2 = gen.denominator.toDouble(),
                     operation = if (gen.isFractionToDecimal) "Fraction to Decimal" else "Decimal to Fraction",
                     questionDisplay = gen.question,
                     answer = gen.answer,
-                    numericAnswer = 0.0
+                    numericAnswer = gen.numerator.toDouble() / gen.denominator.toDouble(),
+                    topicTag = "fraction",
+                    answerSpec = AnswerSpec.FractionSpec(
+                        numerator = gen.numerator,
+                        denominator = gen.denominator,
+                        isFractionToDecimal = gen.isFractionToDecimal,
+                        useCourseValues = useCourse
+                    ),
+                    solutionSteps = gen.solutionSteps
                 )
             }
+            GameMode.MEMORY_TABLES -> QuestionGenerator.generateMemoryTableQuestion(
+                direction = _memoryDirection.value,
+                categories = _memoryCategories.value
+            )
+            GameMode.SCIENTIFIC_NOTATION -> QuestionGenerator.generateScientificNotationQuestion(
+                subtype = _sciNotationSubtype.value
+            )
+            GameMode.PH_POH -> QuestionGenerator.generatePhQuestion(
+                subtype = _phSubType.value
+            )
+            GameMode.COMPOSITE_LOGS_ROOTS -> QuestionGenerator.generateCompositeLogRootQuestion(
+                subtype = _compositeLogRootSubtype.value
+            )
+            GameMode.CUBES_AND_POWERS -> QuestionGenerator.generateCubesPowersQuestion(
+                subtype = _cubesPowersSubtype.value,
+                cubeRange = _cubeRange.value
+            )
+            GameMode.CONSTANTS -> {
+                val missedMap = _allQuestions.value
+                    .filter { !it.isCorrect && (it.topicTag.startsWith("constant-") || it.topicTag.isNotEmpty()) }
+                    .groupingBy { it.topicTag.removePrefix("constant-") }
+                    .eachCount()
+                QuestionGenerator.generateConstantQuestion(
+                    papers = _constantsSelectedPapers.value,
+                    chapters = _constantsSelectedChapters.value,
+                    reliabilityClasses = _constantsSelectedReliability.value,
+                    includeAlternateUnits = _constantsIncludeAlternateUnits.value,
+                    missedCounts = missedMap,
+                    includeMathConstants = _constantsIncludeMath.value,
+                    mathOnly = _constantsMathOnly.value,
+                    mathSubtype = _constantsMathSubtype.value
+                )
+            }
+            GameMode.ATOMIC_MASSES -> QuestionGenerator.generateAtomicMassQuestion()
+            GameMode.UNIT_CONVERSIONS -> QuestionGenerator.generateUnitConversionQuestion()
+            GameMode.MATH_CONSTANTS -> QuestionGenerator.generateMathConstantQuestion(_constantsMathSubtype.value)
+            else -> QuestionGenerator.generateStandardQuestion("+", digitsVal, diff, _allowRemainder.value, _allowNegativeResults.value)
+        }
+
+        val problem = if (_mcqEnabled.value && outerMode.supportsMcq) {
+            QuestionGenerator.attachMcqOptions(baseProblem, settingsFlow.value.tolerancePreset)
+        } else {
+            baseProblem
         }
 
         _currentProblem.value = problem
         _userInput.value = ""
         _feedback.value = FeedbackType.NONE
+        _hintRevealed.value = false
+        _waitingForManualNext.value = false
         isProcessingAnswer = false
+    }
+
+    private fun pickWeakSpotMode(): GameMode {
+        val worst = _weakSpotsSummary.value.worstTopics
+        if (worst.isEmpty()) {
+            return listOf(
+                GameMode.MEMORY_TABLES,
+                GameMode.SCIENTIFIC_NOTATION,
+                GameMode.PH_POH,
+                GameMode.FRACTION,
+                GameMode.PERCENTAGE
+            ).random()
+        }
+        val chosen = worst.random()
+        val resolved = TopicTagResolver.resolveDrillMode(
+            topicTag = chosen.topicTag.ifBlank { chosen.key },
+            modeId = chosen.modeId
+        )
+        return TopicTagResolver.canonicalActiveMode(resolved)
     }
 
     fun onQuitGame() {
         stopTimer()
         _currentScreen.value = ZenScreen.MENU
+        _selectedTab.value = MainTab.PRACTICE
     }
 
     fun onPlayAgain() {
@@ -570,5 +1049,21 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun importBackup(jsonStr: String) {
         repository.importBackupJson(jsonStr)
+    }
+
+    companion object {
+        /**
+         * Mistake Review sessions only count as a full session (in History, Total Sessions,
+         * and Daily Goal progress) when the number of questions practiced is at least the
+         * allotted session question count (`settings.totalQuestions`).
+         */
+        fun shouldCountAsFullSession(
+            isMistakeReview: Boolean,
+            totalQuestionsInRun: Int,
+            allottedSessionQuestions: Int
+        ): Boolean {
+            if (!isMistakeReview) return true
+            return totalQuestionsInRun >= allottedSessionQuestions.coerceAtLeast(1)
+        }
     }
 }

@@ -15,5 +15,11 @@ data class QuestionRecordEntity(
     val timeMs: Long,
     val isCorrect: Boolean,
     val mode: String,
-    val difficulty: String
+    val difficulty: String,
+    val questionText: String = "",
+    val topicTag: String = "",
+    val hintUsed: Boolean = false,
+    val drillMode: String = "",
+    val answerFormat: String = "typed",
+    val problemJson: String = ""
 )

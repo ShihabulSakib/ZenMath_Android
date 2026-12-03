@@ -12,8 +12,8 @@ android {
     applicationId = "com.shihabulsakib.zenmath"
     minSdk = 24
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.0.5"
+    versionCode = 11
+    versionName = "1.3.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -51,11 +51,24 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      isReturnDefaultValues = true
+    }
+  }
+  sourceSets {
+    getByName("test").assets.srcDirs("$projectDir/schemas")
+    getByName("androidTest").assets.srcDirs("$projectDir/schemas")
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true
   }
+}
+
+ksp {
+  arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {

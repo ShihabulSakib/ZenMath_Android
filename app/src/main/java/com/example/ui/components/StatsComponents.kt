@@ -24,8 +24,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.StackedLineChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.SessionEntity
+import com.example.domain.DateBucketUtils
 import com.example.domain.DayBucket
 import com.example.domain.RecentPerformanceDay
 import com.example.ui.theme.ZenTheme
@@ -158,7 +159,7 @@ fun HorizonWaveChart(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ShowChart,
+                        imageVector = Icons.AutoMirrored.Filled.ShowChart,
                         contentDescription = null,
                         tint = colors.textSecondary.copy(alpha = 0.3f),
                         modifier = Modifier.size(36.dp)
@@ -637,9 +638,9 @@ fun ActivityCalendar(
     val colors = ZenTheme.colors
     var monthOffset by remember { mutableIntStateOf(0) }
 
-    // Map sessions by date
+    // Map sessions by local date via shared day-bucketing utility
     val activityByDate = remember(sessions) {
-        sessions.groupBy { it.date.split("T").firstOrNull() ?: "" }
+        DateBucketUtils.groupSessionsByLocalDate(sessions)
             .mapValues { it.value.size }
     }
 

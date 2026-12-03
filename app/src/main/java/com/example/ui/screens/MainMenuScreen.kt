@@ -56,7 +56,10 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.domain.GameMode
 import com.example.domain.GameSettings
+import com.example.ui.components.RichTextHelper
 import com.example.ui.components.ZenProgressBar
+import com.example.ui.components.mathGrid
+import com.example.ui.components.pressScale
 import com.example.ui.theme.ZenTheme
 
 sealed class SpecializedIcon {
@@ -248,13 +251,21 @@ fun MainMenuScreen(
                     Triple(GameMode.MULTIPLICATION_TABLE, SpecializedIcon.Resource(R.drawable.ic_tables), "Tables"),
                     Triple(GameMode.FACTOR_FINDING, SpecializedIcon.Resource(R.drawable.ic_factors), "Factors"),
                     Triple(GameMode.SQUARE, SpecializedIcon.Glyph("x²"), "Squares"),
+                    Triple(GameMode.CUBES_AND_POWERS, SpecializedIcon.Glyph("x³"), "Cubes"),
                     Triple(GameMode.FRACTION, SpecializedIcon.Glyph("½"), "Fractions"),
                     Triple(GameMode.PERCENTAGE, SpecializedIcon.Glyph("%"), "Percent"),
-                    Triple(GameMode.SQUARE_ROOT, SpecializedIcon.Glyph("√"), "Roots"),
                     Triple(GameMode.APPROXIMATION, SpecializedIcon.Glyph("≈"), "Estimation"),
                     Triple(GameMode.NUMBER_SERIES, SpecializedIcon.Vector(Icons.Default.LinearScale), "Series"),
                     Triple(GameMode.RATIO, SpecializedIcon.Glyph("::"), "Ratio"),
-                    Triple(GameMode.CHAIN_CALCULATION, SpecializedIcon.Vector(Icons.Default.MultipleStop), "Chain")
+                    Triple(GameMode.CHAIN_CALCULATION, SpecializedIcon.Vector(Icons.Default.MultipleStop), "Chain"),
+                    Triple(GameMode.MEMORY_TABLES, SpecializedIcon.Glyph("lg"), "Memory"),
+                    Triple(GameMode.SCIENTIFIC_NOTATION, SpecializedIcon.Glyph("10ⁿ"), "Sci Not."),
+                    Triple(GameMode.PH_POH, SpecializedIcon.Glyph("pH"), "pH & pOH"),
+                    Triple(GameMode.COMPOSITE_LOGS_ROOTS, SpecializedIcon.Glyph("√lg"), "Logs/Roots"),
+                    Triple(GameMode.CONSTANTS, SpecializedIcon.Glyph("kₑ"), "Constants"),
+                    Triple(GameMode.ATOMIC_MASSES, SpecializedIcon.Glyph("Mᵣ"), "At. Mass"),
+                    Triple(GameMode.UNIT_CONVERSIONS, SpecializedIcon.Glyph("⇄"), "Convert"),
+                    Triple(GameMode.SPEED_ROUND, SpecializedIcon.Glyph("⚡"), "Speed Rnd")
                 )
 
                 // Grid of 3 columns
@@ -421,15 +432,18 @@ private fun OperationCard(
 ) {
     val colors = ZenTheme.colors
     val cardShape = RoundedCornerShape(20.dp)
+    val opInteraction = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .aspectRatio(1f)
+            .pressScale(opInteraction)
             .clip(cardShape)
             .background(colors.card)
+            .mathGrid(colors.cardBorder, cell = 16.dp, strokeAlpha = 0.25f)
             .border(1.dp, colors.cardBorder, cardShape)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = opInteraction,
                 indication = ripple(color = colors.primary.copy(alpha = 0.2f)),
                 onClick = onClick
             )
@@ -468,15 +482,17 @@ private fun SpecializedCard(
 ) {
     val colors = ZenTheme.colors
     val cardShape = RoundedCornerShape(16.dp)
+    val spInteraction = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .aspectRatio(1f)
+            .pressScale(spInteraction)
             .clip(cardShape)
             .background(colors.card)
             .border(1.dp, colors.cardBorder, cardShape)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = spInteraction,
                 indication = ripple(color = colors.primary.copy(alpha = 0.2f)),
                 onClick = onClick
             )
@@ -507,11 +523,11 @@ private fun SpecializedCard(
                 }
                 is SpecializedIcon.Glyph -> {
                     Text(
-                        text = icon.text,
+                        text = RichTextHelper.formatMathText(icon.text),
                         fontSize = 20.sp,
-                        fontWeight = FontWeight.Normal,
-                        fontFamily = FontFamily.Monospace,
-                        color = colors.primary.copy(alpha = 0.85f)
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = RichTextHelper.MathFontFamily,
+                        color = colors.primary.copy(alpha = 0.88f)
                     )
                 }
             }
@@ -521,6 +537,10 @@ private fun SpecializedCard(
                 fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp,
+                maxLines = 2,
+                lineHeight = 11.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = colors.textSecondary.copy(alpha = 0.8f)
             )
         }

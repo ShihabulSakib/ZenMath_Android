@@ -23,12 +23,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.domain.MistakeSelector
 import com.example.ui.components.MainTab
 import com.example.ui.components.ZenNavbar
 import com.example.ui.screens.GameScreen
 import com.example.ui.screens.GameSetupScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.MainMenuScreen
+import com.example.ui.screens.MistakeReviewScreen
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.RevisionScreen
 import com.example.ui.screens.SettingsScreen
@@ -53,12 +55,33 @@ fun ZenMathApp(
     val allowRemainder by viewModel.allowRemainder.collectAsState()
     val allowNegativeResults by viewModel.allowNegativeResults.collectAsState()
     val mixedOps by viewModel.mixedOps.collectAsState()
+    val multiplicationNumberType by viewModel.multiplicationNumberType.collectAsState()
     val squareRangeType by viewModel.squareRangeType.collectAsState()
     val customSquareRange by viewModel.customSquareRange.collectAsState()
+    val squaresSubtype by viewModel.squaresSubtype.collectAsState()
     val sqrtRangeType by viewModel.sqrtRangeType.collectAsState()
     val customSqrtRange by viewModel.customSqrtRange.collectAsState()
     val fractionDenRange by viewModel.fractionDenRange.collectAsState()
     val fractionNumRange by viewModel.fractionNumRange.collectAsState()
+    val fractionUseCourseValues by viewModel.fractionUseCourseValues.collectAsState()
+    val memoryDirection by viewModel.memoryDirection.collectAsState()
+    val memoryCategories by viewModel.memoryCategories.collectAsState()
+    val sciNotationSubtype by viewModel.sciNotationSubtype.collectAsState()
+    val phSubType by viewModel.phSubType.collectAsState()
+    val compositeLogRootSubtype by viewModel.compositeLogRootSubtype.collectAsState()
+    val cubesPowersSubtype by viewModel.cubesPowersSubtype.collectAsState()
+    val cubeRange by viewModel.cubeRange.collectAsState()
+    val mcqEnabled by viewModel.mcqEnabled.collectAsState()
+    val speedRoundDurationMin by viewModel.speedRoundDurationMin.collectAsState()
+    val speedRoundTopics by viewModel.speedRoundTopics.collectAsState()
+    val constantSubjects by viewModel.constantSubjects.collectAsState()
+    val constantsIncludeAlternateUnits by viewModel.constantsIncludeAlternateUnits.collectAsState()
+    val constantsSelectedPapers by viewModel.constantsSelectedPapers.collectAsState()
+    val constantsSelectedChapters by viewModel.constantsSelectedChapters.collectAsState()
+    val constantsSelectedReliability by viewModel.constantsSelectedReliability.collectAsState()
+    val constantsIncludeMath by viewModel.constantsIncludeMath.collectAsState()
+    val constantsMathOnly by viewModel.constantsMathOnly.collectAsState()
+    val constantsMathSubtype by viewModel.constantsMathSubtype.collectAsState()
 
     // Active Game state
     val currentQuestionIndex by viewModel.currentQuestionIndex.collectAsState()
@@ -67,22 +90,37 @@ fun ZenMathApp(
     val timeRemaining by viewModel.timeRemaining.collectAsState()
     val currentQuestionElapsedMs by viewModel.currentQuestionElapsedMs.collectAsState()
     val feedback by viewModel.feedback.collectAsState()
+    val hintRevealed by viewModel.hintRevealed.collectAsState()
+    val waitingForManualNext by viewModel.waitingForManualNext.collectAsState()
     val score by viewModel.score.collectAsState()
     val streak by viewModel.streak.collectAsState()
     val questionResults by viewModel.questionResults.collectAsState()
 
     // Stats & History
     val sessions by viewModel.sessions.collectAsState()
+    val allQuestions by viewModel.allQuestions.collectAsState()
+    val weakSpotsSummary by viewModel.weakSpotsSummary.collectAsState()
     val statsData by viewModel.statsData.collectAsState()
     val recentPerformance by viewModel.recentPerformance.collectAsState()
     val horizonWaveBuckets by viewModel.horizonWaveBuckets.collectAsState()
     val historyFilter by viewModel.historyFilter.collectAsState()
+    val mistakeReviewScope by viewModel.mistakeReviewScope.collectAsState()
+    val mistakeIncludeResolved by viewModel.mistakeIncludeResolved.collectAsState()
+    val lastCompletedSessionId by viewModel.lastCompletedSessionId.collectAsState()
+    val replayQueueSize by viewModel.replayQueueSize.collectAsState()
 
     // Handle Android system back button
     BackHandler(enabled = currentScreen != ZenScreen.MENU) {
         when (currentScreen) {
             ZenScreen.PLAYING -> viewModel.onQuitGame()
             ZenScreen.RESULTS -> viewModel.navigateTo(ZenScreen.MENU)
+            ZenScreen.MISTAKE_REVIEW -> {
+                if (mistakeReviewScope == MistakeReviewScope.SESSION) {
+                    viewModel.navigateTo(ZenScreen.RESULTS)
+                } else {
+                    viewModel.navigateTo(ZenScreen.STATS)
+                }
+            }
             ZenScreen.SETUP, ZenScreen.SPECIAL_MENU -> viewModel.navigateTo(ZenScreen.MENU)
             ZenScreen.REVISION, ZenScreen.STATS, ZenScreen.HISTORY, ZenScreen.SETTINGS -> {
                 viewModel.selectTab(MainTab.PRACTICE)
@@ -123,23 +161,65 @@ fun ZenMathApp(
                         allowRemainder = allowRemainder,
                         allowNegativeResults = allowNegativeResults,
                         mixedOps = mixedOps,
+                        multiplicationNumberType = multiplicationNumberType,
                         squareRangeType = squareRangeType,
                         customSquareRange = customSquareRange,
                         sqrtRangeType = sqrtRangeType,
                         customSqrtRange = customSqrtRange,
                         fractionDenRange = fractionDenRange,
                         fractionNumRange = fractionNumRange,
+                        fractionUseCourseValues = fractionUseCourseValues,
+                        memoryDirection = memoryDirection,
+                        memoryCategories = memoryCategories,
+                        sciNotationSubtype = sciNotationSubtype,
+                        phSubType = phSubType,
+                        compositeLogRootSubtype = compositeLogRootSubtype,
+                        cubesPowersSubtype = cubesPowersSubtype,
+                        cubeRange = cubeRange,
+                        squaresSubtype = squaresSubtype,
+                        mcqEnabled = mcqEnabled,
+                        speedRoundDurationMin = speedRoundDurationMin,
+                        speedRoundTopics = speedRoundTopics,
+                        constantSubjects = constantSubjects,
                         onDigitsChange = { viewModel.setDigits(it) },
                         onDifficultyChange = { viewModel.setDifficulty(it) },
                         onAllowRemainderChange = { viewModel.setAllowRemainder(it) },
                         onAllowNegativeResultsChange = { viewModel.setAllowNegativeResults(it) },
                         onMixedOpsChange = { viewModel.setMixedOps(it) },
+                        onMultiplicationNumberTypeChange = { viewModel.setMultiplicationNumberType(it) },
                         onSquareRangeTypeChange = { viewModel.setSquareRangeType(it) },
                         onCustomSquareRangeChange = { viewModel.setCustomSquareRange(it) },
                         onSqrtRangeTypeChange = { viewModel.setSqrtRangeType(it) },
                         onCustomSqrtRangeChange = { viewModel.setCustomSqrtRange(it) },
                         onFractionDenRangeChange = { viewModel.setFractionDenRange(it) },
                         onFractionNumRangeChange = { viewModel.setFractionNumRange(it) },
+                        onFractionUseCourseValuesChange = { viewModel.setFractionUseCourseValues(it) },
+                        onMemoryDirectionChange = { viewModel.setMemoryDirection(it) },
+                        onMemoryCategoriesChange = { viewModel.setMemoryCategories(it) },
+                        onSciNotationSubtypeChange = { viewModel.setSciNotationSubtype(it) },
+                        onPhSubTypeChange = { viewModel.setPhSubType(it) },
+                        onCompositeLogRootSubtypeChange = { viewModel.setCompositeLogRootSubtype(it) },
+                        onCubesPowersSubtypeChange = { viewModel.setCubesPowersSubtype(it) },
+                        onCubeRangeChange = { viewModel.setCubeRange(it) },
+                        onSquaresSubtypeChange = { viewModel.setSquaresSubtype(it) },
+                        onMcqEnabledChange = { viewModel.setMcqEnabled(it) },
+                        onSpeedRoundDurationMinChange = { viewModel.setSpeedRoundDurationMin(it) },
+                        onSpeedRoundTopicsChange = { viewModel.setSpeedRoundTopics(it) },
+                        onConstantSubjectsChange = { viewModel.setConstantSubjects(it) },
+                        constantsIncludeAlternateUnits = constantsIncludeAlternateUnits,
+                        constantsSelectedPapers = constantsSelectedPapers,
+                        constantsSelectedChapters = constantsSelectedChapters,
+                        constantsSelectedReliability = constantsSelectedReliability,
+                        constantsIncludeMath = constantsIncludeMath,
+                        constantsMathOnly = constantsMathOnly,
+                        constantsMathSubtype = constantsMathSubtype,
+                        onConstantsIncludeAlternateUnitsChange = { viewModel.setConstantsIncludeAlternateUnits(it) },
+                        onConstantsSelectedPapersChange = { viewModel.setConstantsSelectedPapers(it) },
+                        onConstantsSelectedChaptersChange = { viewModel.setConstantsSelectedChapters(it) },
+                        onConstantsSelectedReliabilityChange = { viewModel.setConstantsSelectedReliability(it) },
+                        onConstantsIncludeMathChange = { viewModel.setConstantsIncludeMath(it) },
+                        onConstantsMathOnlyChange = { viewModel.setConstantsMathOnly(it) },
+                        onConstantsMathSubtypeChange = { viewModel.setConstantsMathSubtype(it) },
                         onStart = { viewModel.startGame() },
                         onBack = { viewModel.navigateTo(ZenScreen.MENU) }
                     )
@@ -157,9 +237,14 @@ fun ZenMathApp(
                 }
 
                 ZenScreen.PLAYING -> {
+                    val effectiveTotalQ = if (selectedMode == com.example.domain.GameMode.MISTAKE_REVIEW) {
+                        replayQueueSize.coerceAtLeast(1)
+                    } else {
+                        settings.totalQuestions
+                    }
                     GameScreen(
                         currentQuestion = currentQuestionIndex,
-                        totalQuestions = settings.totalQuestions,
+                        totalQuestions = effectiveTotalQ,
                         timeRemaining = timeRemaining,
                         currentQuestionElapsedMs = currentQuestionElapsedMs,
                         problem = currentProblem,
@@ -171,17 +256,59 @@ fun ZenMathApp(
                         allowNegativeResults = allowNegativeResults,
                         onKey = { key -> viewModel.handleKeyPress(key) },
                         onQuit = { viewModel.onQuitGame() },
-                        hapticFeedbackEnabled = settings.hapticFeedback
+                        hapticFeedbackEnabled = settings.hapticFeedback,
+                        onSelectMcqOption = { opt -> viewModel.selectMcqOption(opt) },
+                        hintRevealed = hintRevealed,
+                        onRevealHint = { viewModel.revealHint() },
+                        waitingForManualNext = waitingForManualNext,
+                        onManualNext = { viewModel.onManualNextClicked() }
                     )
                 }
 
                 ZenScreen.RESULTS -> {
+                    val effectiveTotalQ = if (selectedMode == com.example.domain.GameMode.MISTAKE_REVIEW) {
+                        replayQueueSize.coerceAtLeast(questionResults.size)
+                    } else {
+                        settings.totalQuestions
+                    }
                     ResultsScreen(
                         score = score,
-                        totalQuestions = settings.totalQuestions,
+                        totalQuestions = effectiveTotalQ,
                         results = questionResults,
                         onPlayAgain = { viewModel.onPlayAgain() },
-                        onMenu = { viewModel.navigateTo(ZenScreen.MENU) }
+                        onMenu = { viewModel.navigateTo(ZenScreen.MENU) },
+                        isSpeedRound = selectedMode == com.example.domain.GameMode.SPEED_ROUND,
+                        speedRoundDurationMin = speedRoundDurationMin,
+                        onViewMistakes = { viewModel.openSessionMistakeReview() }
+                    )
+                }
+
+                ZenScreen.MISTAKE_REVIEW -> {
+                    val isAllTime = mistakeReviewScope == MistakeReviewScope.ALL_TIME
+                    val groups = if (isAllTime) {
+                        MistakeSelector.fromAllRecords(allQuestions, mistakeIncludeResolved)
+                    } else {
+                        MistakeSelector.fromSessionResults(questionResults, selectedMode)
+                    }
+                    MistakeReviewScreen(
+                        groups = groups,
+                        isAllTimeScope = isAllTime,
+                        includeResolved = mistakeIncludeResolved,
+                        onToggleIncludeResolved = { viewModel.setMistakeIncludeResolved(it) },
+                        onBack = {
+                            if (isAllTime) {
+                                viewModel.navigateTo(ZenScreen.STATS)
+                            } else {
+                                viewModel.navigateTo(ZenScreen.RESULTS)
+                            }
+                        },
+                        onStartPractice = { items, scopeLabel ->
+                            viewModel.startMistakeReviewSession(
+                                items = items,
+                                scopeLabel = scopeLabel,
+                                sourceSessionId = if (isAllTime) null else lastCompletedSessionId
+                            )
+                        }
                     )
                 }
 
@@ -198,7 +325,11 @@ fun ZenMathApp(
                         dailyGoal = settings.dailyGoal,
                         onClearAllData = { viewModel.clearAllData() },
                         onExportBackup = { viewModel.exportBackup() },
-                        onImportBackup = { json -> viewModel.importBackup(json) }
+                        onImportBackup = { json -> viewModel.importBackup(json) },
+                        weakSpotsSummary = weakSpotsSummary,
+                        onPracticeWeakSpots = { viewModel.openAllTimeMistakeReview() },
+                        allQuestions = allQuestions,
+                        settings = settings
                     )
                 }
 
@@ -206,7 +337,8 @@ fun ZenMathApp(
                     HistoryScreen(
                         sessions = sessions,
                         selectedFilter = historyFilter,
-                        onFilterChange = { viewModel.setHistoryFilter(it) }
+                        onFilterChange = { viewModel.setHistoryFilter(it) },
+                        allQuestions = allQuestions
                     )
                 }
 
