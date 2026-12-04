@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.SafeRobolectricTestRunner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,18 +21,37 @@ import org.robolectric.annotation.GraphicsMode
 
 private class FakeHapticBackend(
     override val sdkInt: Int = Build.VERSION_CODES.TIRAMISU,
-    override val isViewHapticFeedbackEnabled: Boolean = true,
-    override val isSystemTouchHapticsEnabled: Boolean = true,
     override val hasVibrator: Boolean = true,
-    override val supportsPredefinedClick: Boolean = true,
     private val viewHapticResult: Boolean = true,
+    private val throwOnVibrator: Boolean = false,
     private val throwOnViewHaptic: Boolean = false
 ) : HapticBackend {
 
     val viewHapticCalls = mutableListOf<Int>()
-    val predefinedClickCalls = mutableListOf<VibratorUsage>()
-    val oneShotCalls = mutableListOf<Pair<Long, VibratorUsage>>()
+    var predefinedClickCalls = 0
+    val oneShotCalls = mutableListOf<Long>()
     val legacyCalls = mutableListOf<Long>()
+
+    override fun vibratePredefinedClick() {
+        if (throwOnVibrator) {
+            throw RuntimeException("Simulated vibrator failure")
+        }
+        predefinedClickCalls++
+    }
+
+    override fun vibrateOneShot(durationMs: Long) {
+        if (throwOnVibrator) {
+            throw RuntimeException("Simulated vibrator failure")
+        }
+        oneShotCalls.add(durationMs)
+    }
+
+    override fun vibrateLegacy(durationMs: Long) {
+        if (throwOnVibrator) {
+            throw RuntimeException("Simulated vibrator failure")
+        }
+        legacyCalls.add(durationMs)
+    }
 
     override fun performViewHaptic(constant: Int): Boolean {
         if (throwOnViewHaptic) {
@@ -40,174 +60,111 @@ private class FakeHapticBackend(
         viewHapticCalls.add(constant)
         return viewHapticResult
     }
-
-    override fun vibratePredefinedClick(usage: VibratorUsage) {
-        predefinedClickCalls.add(usage)
-    }
-
-    override fun vibrateOneShot(durationMs: Long, usage: VibratorUsage) {
-        oneShotCalls.add(durationMs to usage)
-    }
-
-    override fun vibrateLegacy(durationMs: Long) {
-        legacyCalls.add(durationMs)
-    }
 }
 
 class KeypadHapticDispatcherTest {
 
     @Test
-    fun `disabled haptic setting performs no view haptic and no vibration`() {
+    fun `disabled haptic setting performs no vibration and no view haptic`() {
         val backend = FakeHapticBackend(sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 
         KeypadHapticDispatcher.dispatchKeyPress(enabled = false, backend = backend)
 
+        assertEquals(0, backend.predefinedClickCalls)
+        assertTrue(backend.oneShotCalls.isEmpty())
+        assertTrue(backend.legacyCalls.isEmpty())
         assertTrue(backend.viewHapticCalls.isEmpty())
-        assertTrue(backend.predefinedClickCalls.isEmpty())
-        assertTrue(backend.oneShotCalls.isEmpty())
-        assertTrue(backend.legacyCalls.isEmpty())
     }
 
     @Test
-    fun `enabled with system touch haptics on API 34 uses KEYBOARD_PRESS and does not also vibrate`() {
-        val backend = FakeHapticBackend(
-            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-            viewHapticResult = true
-        )
+    fun `enabled with vibrator on API 29-36 uses EFFECT_CLICK directly without calling view haptic`() {
+        listOf(
+            Build.VERSION_CODES.Q,
+            Build.VERSION_CODES.TIRAMISU,
+            Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            36
+        ).forEach { sdk ->
+            val backend = FakeHapticBackend(sdkInt = sdk, hasVibrator = true)
 
-        KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
+            KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
 
-        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_PRESS), backend.viewHapticCalls)
-        assertTrue(backend.predefinedClickCalls.isEmpty())
-        assertTrue(backend.oneShotCalls.isEmpty())
-        assertTrue(backend.legacyCalls.isEmpty())
+            assertEquals("Expected predefined click for SDK $sdk", 1, backend.predefinedClickCalls)
+            assertTrue("Expected no oneShot calls for SDK $sdk", backend.oneShotCalls.isEmpty())
+            assertTrue("Expected no legacy calls for SDK $sdk", backend.legacyCalls.isEmpty())
+            assertTrue("Expected no view haptic calls for SDK $sdk", backend.viewHapticCalls.isEmpty())
+        }
     }
 
     @Test
-    fun `enabled with system touch haptics on API 33 uses KEYBOARD_TAP and does not also vibrate`() {
-        val backend = FakeHapticBackend(
-            sdkInt = Build.VERSION_CODES.TIRAMISU,
-            viewHapticResult = true
-        )
+    fun `enabled with vibrator on API 26-28 uses 20ms one-shot directly without view haptic`() {
+        listOf(Build.VERSION_CODES.O, Build.VERSION_CODES.P).forEach { sdk ->
+            val backend = FakeHapticBackend(sdkInt = sdk, hasVibrator = true)
 
-        KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
+            KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
 
-        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), backend.viewHapticCalls)
-        assertTrue(backend.predefinedClickCalls.isEmpty())
-        assertTrue(backend.oneShotCalls.isEmpty())
-        assertTrue(backend.legacyCalls.isEmpty())
+            assertEquals(0, backend.predefinedClickCalls)
+            assertEquals(listOf(KeypadHapticDispatcher.FALLBACK_DURATION_MS), backend.oneShotCalls)
+            assertTrue(backend.legacyCalls.isEmpty())
+            assertTrue(backend.viewHapticCalls.isEmpty())
+        }
     }
 
     @Test
-    fun `falls back to vibrator with USAGE_TOUCH and EFFECT_CLICK on API 33 when view haptic returns false and EFFECT_CLICK supported`() {
-        val backend = FakeHapticBackend(
-            sdkInt = Build.VERSION_CODES.TIRAMISU,
-            supportsPredefinedClick = true,
-            viewHapticResult = false
-        )
+    fun `enabled with vibrator on API 24-25 uses 20ms legacy vibration directly without view haptic`() {
+        val backend = FakeHapticBackend(sdkInt = Build.VERSION_CODES.N, hasVibrator = true)
 
         KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
 
-        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), backend.viewHapticCalls)
-        assertEquals(listOf(VibratorUsage.TOUCH), backend.predefinedClickCalls)
-        assertTrue(backend.oneShotCalls.isEmpty())
-        assertTrue(backend.legacyCalls.isEmpty())
-    }
-
-    @Test
-    fun `falls back to one-shot 18ms on API 33 when EFFECT_CLICK is unsupported`() {
-        val backend = FakeHapticBackend(
-            sdkInt = Build.VERSION_CODES.TIRAMISU,
-            supportsPredefinedClick = false,
-            viewHapticResult = false
-        )
-
-        KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
-
-        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), backend.viewHapticCalls)
-        assertTrue(backend.predefinedClickCalls.isEmpty())
-        assertEquals(
-            listOf(KeypadHapticDispatcher.FALLBACK_DURATION_MS to VibratorUsage.TOUCH),
-            backend.oneShotCalls
-        )
-        assertTrue(backend.legacyCalls.isEmpty())
-    }
-
-    @Test
-    fun `skips muted view haptic and uses USAGE_HARDWARE_FEEDBACK when system touch haptics disabled on API 33+`() {
-        val backend = FakeHapticBackend(
-            sdkInt = Build.VERSION_CODES.TIRAMISU,
-            isSystemTouchHapticsEnabled = false,
-            supportsPredefinedClick = true
-        )
-
-        KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
-
-        assertTrue(backend.viewHapticCalls.isEmpty())
-        assertEquals(listOf(VibratorUsage.HARDWARE_FEEDBACK), backend.predefinedClickCalls)
-        assertTrue(backend.oneShotCalls.isEmpty())
-    }
-
-    @Test
-    fun `falls back to one-shot 18ms on API 26-29 when view haptic fails`() {
-        val backend = FakeHapticBackend(
-            sdkInt = Build.VERSION_CODES.Q,
-            supportsPredefinedClick = true,
-            viewHapticResult = false
-        )
-
-        KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
-
-        assertTrue(backend.predefinedClickCalls.isEmpty())
-        assertEquals(
-            listOf(KeypadHapticDispatcher.FALLBACK_DURATION_MS to VibratorUsage.TOUCH),
-            backend.oneShotCalls
-        )
-        assertTrue(backend.legacyCalls.isEmpty())
-    }
-
-    @Test
-    fun `falls back to legacy 18ms vibration on API 24-25 when view haptic fails`() {
-        val backend = FakeHapticBackend(
-            sdkInt = Build.VERSION_CODES.N,
-            supportsPredefinedClick = false,
-            viewHapticResult = false
-        )
-
-        KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
-
-        assertTrue(backend.predefinedClickCalls.isEmpty())
+        assertEquals(0, backend.predefinedClickCalls)
         assertTrue(backend.oneShotCalls.isEmpty())
         assertEquals(listOf(KeypadHapticDispatcher.FALLBACK_DURATION_MS), backend.legacyCalls)
+        assertTrue(backend.viewHapticCalls.isEmpty())
     }
 
     @Test
-    fun `does nothing safely when view haptic fails and device has no vibrator`() {
+    fun `falls back to view haptic when device has no vibrator`() {
+        val api34Backend = FakeHapticBackend(
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            hasVibrator = false
+        )
+        KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = api34Backend)
+        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_PRESS), api34Backend.viewHapticCalls)
+
+        val api33Backend = FakeHapticBackend(
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+            hasVibrator = false
+        )
+        KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = api33Backend)
+        assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), api33Backend.viewHapticCalls)
+    }
+
+    @Test
+    fun `falls back to view haptic safely when vibrator throws exception`() {
         val backend = FakeHapticBackend(
             sdkInt = Build.VERSION_CODES.TIRAMISU,
-            hasVibrator = false,
-            viewHapticResult = false
+            hasVibrator = true,
+            throwOnVibrator = true
         )
 
         KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
 
+        assertEquals(0, backend.predefinedClickCalls)
         assertEquals(listOf(HapticFeedbackConstants.KEYBOARD_TAP), backend.viewHapticCalls)
-        assertTrue(backend.predefinedClickCalls.isEmpty())
-        assertTrue(backend.oneShotCalls.isEmpty())
-        assertTrue(backend.legacyCalls.isEmpty())
     }
 
     @Test
-    fun `falls back to vibrator when view haptic throws exception`() {
+    fun `swallows exception when both vibrator and view haptic throw`() {
         val backend = FakeHapticBackend(
             sdkInt = Build.VERSION_CODES.TIRAMISU,
-            supportsPredefinedClick = true,
+            hasVibrator = true,
+            throwOnVibrator = true,
             throwOnViewHaptic = true
         )
 
         KeypadHapticDispatcher.dispatchKeyPress(enabled = true, backend = backend)
 
-        assertEquals(listOf(VibratorUsage.TOUCH), backend.predefinedClickCalls)
+        assertEquals(0, backend.predefinedClickCalls)
+        assertTrue(backend.viewHapticCalls.isEmpty())
     }
 }
 
@@ -217,40 +174,32 @@ class KeypadHapticDispatcherTest {
 class KeypadHapticsRobolectricTest {
 
     @Test
-    fun `reads system touch haptics setting without mutating view haptic flag`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val view = View(context).apply { isHapticFeedbackEnabled = false }
-
-        @Suppress("DEPRECATION")
-        Settings.System.putInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 0)
-
-        val backend = AndroidHapticBackend(view, context)
-        assertFalse(backend.isViewHapticFeedbackEnabled)
-        assertFalse(backend.isSystemTouchHapticsEnabled)
-
-        @Suppress("DEPRECATION")
-        Settings.System.putInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
-        assertTrue(backend.isSystemTouchHapticsEnabled)
-        assertFalse(view.isHapticFeedbackEnabled)
-    }
-
-    @Test
-    fun `vibrates with hardware feedback when system touch haptics disabled on SDK 36`() {
+    fun `vibrates directly on SDK 36 whether system touch haptics is enabled or disabled without touch usage`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val view = View(context).apply { isHapticFeedbackEnabled = false }
         val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
         val shadowVibrator = shadowOf(vibratorManager.defaultVibrator)
         shadowVibrator.setHasVibrator(true)
 
+        val haptics = KeypadHaptics(AndroidHapticBackend(view, context))
+
+        @Suppress("DEPRECATION")
+        Settings.System.putInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1)
+        haptics.performKeyPress(enabled = true)
+        assertTrue(shadowVibrator.isVibrating)
+        val attrsWhenOn = shadowVibrator.vibrationAttributesFromLastVibration as? android.os.VibrationAttributes
+        assertNotEquals(android.os.VibrationAttributes.USAGE_TOUCH, attrsWhenOn?.usage)
+        assertNotEquals(android.os.VibrationAttributes.USAGE_HARDWARE_FEEDBACK, attrsWhenOn?.usage)
+
+        vibratorManager.defaultVibrator.cancel()
+
         @Suppress("DEPRECATION")
         Settings.System.putInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 0)
-
-        val haptics = KeypadHaptics(AndroidHapticBackend(view, context))
         haptics.performKeyPress(enabled = true)
-
         assertTrue(shadowVibrator.isVibrating)
-        val attrs = shadowVibrator.vibrationAttributesFromLastVibration as? android.os.VibrationAttributes
-        assertEquals(android.os.VibrationAttributes.USAGE_HARDWARE_FEEDBACK, attrs?.usage)
+        val attrsWhenOff = shadowVibrator.vibrationAttributesFromLastVibration as? android.os.VibrationAttributes
+        assertNotEquals(android.os.VibrationAttributes.USAGE_TOUCH, attrsWhenOff?.usage)
+        assertNotEquals(android.os.VibrationAttributes.USAGE_HARDWARE_FEEDBACK, attrsWhenOff?.usage)
         assertFalse(view.isHapticFeedbackEnabled)
     }
 

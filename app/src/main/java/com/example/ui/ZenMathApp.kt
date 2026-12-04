@@ -18,10 +18,15 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.domain.MistakeSelector
 import com.example.ui.components.MainTab
@@ -108,6 +113,26 @@ fun ZenMathApp(
     val mistakeIncludeResolved by viewModel.mistakeIncludeResolved.collectAsState()
     val lastCompletedSessionId by viewModel.lastCompletedSessionId.collectAsState()
     val replayQueueSize by viewModel.replayQueueSize.collectAsState()
+
+    var isAppForeground by remember { mutableStateOf(false) }
+    LifecycleStartEffect(Unit) {
+        isAppForeground = true
+        onStopOrDispose {
+            isAppForeground = false
+            viewModel.updateGameplayAudioActive(
+                isPlayingScreen = false,
+                isForeground = false,
+                soundEnabled = false
+            )
+        }
+    }
+    LaunchedEffect(currentScreen, isAppForeground, settings.soundEnabled) {
+        viewModel.updateGameplayAudioActive(
+            isPlayingScreen = currentScreen == ZenScreen.PLAYING,
+            isForeground = isAppForeground,
+            soundEnabled = settings.soundEnabled
+        )
+    }
 
     // Handle Android system back button
     BackHandler(enabled = currentScreen != ZenScreen.MENU) {

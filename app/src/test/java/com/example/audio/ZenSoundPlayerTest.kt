@@ -2,11 +2,13 @@ package com.example.audio
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.R
 import com.example.SafeRobolectricTestRunner
 import com.example.data.PreferencesManager
 import com.example.domain.GameSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,10 +17,12 @@ import org.robolectric.annotation.GraphicsMode
 
 private class FakeSoundBackend(
     private val loadedEffects: Set<ZenSoundEffect> = ZenSoundEffect.entries.toSet(),
-    private val throwOnPlay: Boolean = false
+    private val throwOnPlay: Boolean = false,
+    private val throwOnGameplayActive: Boolean = false
 ) : SoundBackend {
 
     val playedCalls = mutableListOf<Pair<ZenSoundEffect, Float>>()
+    val gameplayActiveCalls = mutableListOf<Boolean>()
     var releaseCount = 0
 
     override fun isLoaded(effect: ZenSoundEffect): Boolean = effect in loadedEffects
@@ -28,6 +32,13 @@ private class FakeSoundBackend(
             throw IllegalStateException("Simulated playback failure")
         }
         playedCalls.add(effect to volume)
+    }
+
+    override fun setGameplayActive(active: Boolean) {
+        if (throwOnGameplayActive) {
+            throw IllegalStateException("Simulated gameplay warm failure")
+        }
+        gameplayActiveCalls.add(active)
     }
 
     override fun release() {
@@ -107,6 +118,29 @@ class ZenSoundPlayerUnitTest {
             assertTrue("${effect.name} volume must be <= 1", effect.volume <= 1f)
         }
     }
+
+    @Test
+    fun `setGameplayActive delegates true only when active and soundEnabled and false on release`() {
+        val backend = FakeSoundBackend()
+        val player = ZenSoundPlayer(backend)
+
+        player.setGameplayActive(active = true, soundEnabled = false)
+        player.setGameplayActive(active = true, soundEnabled = true)
+        player.setGameplayActive(active = false, soundEnabled = true)
+        player.release()
+        player.setGameplayActive(active = true, soundEnabled = true)
+
+        assertEquals(listOf(false, true, false, false), backend.gameplayActiveCalls)
+    }
+
+    @Test
+    fun `setGameplayActive swallows backend exceptions safely`() {
+        val backend = FakeSoundBackend(throwOnGameplayActive = true)
+        val player = ZenSoundPlayer(backend)
+
+        player.setGameplayActive(active = true, soundEnabled = true)
+        player.release()
+    }
 }
 
 @RunWith(SafeRobolectricTestRunner::class)
@@ -128,5 +162,24 @@ class SoundPreferencesRobolectricTest {
 
         prefs.saveSettings(defaultSettings.copy(soundEnabled = true))
         assertTrue(PreferencesManager(context).loadSettings().soundEnabled)
+    }
+
+    @Test
+    fun `ZenSoundPlayer plays KEY_TAP immediately at 48000 Hz and toggles gameplay active safely`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val rawBytes = context.resources.openRawResource(R.raw.sfx_key_tap).use { it.readBytes() }
+        val decoded = WavPcmDecoder.decodeMono16Bit(rawBytes)
+        assertNotNull(decoded)
+        assertEquals(48000, decoded!!.sampleRate)
+
+        val player = ZenSoundPlayer(context)
+        try {
+            player.setGameplayActive(active = true, soundEnabled = true)
+            assertTrue(player.play(ZenSoundEffect.KEY_TAP, enabled = true))
+            assertTrue(player.play(ZenSoundEffect.KEY_TAP, enabled = true))
+            player.setGameplayActive(active = false, soundEnabled = true)
+        } finally {
+            player.release()
+        }
     }
 }

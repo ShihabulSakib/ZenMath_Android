@@ -5,6 +5,20 @@ All notable changes to ZenMath will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-12-04
+
+### Fixed
+- **Keypad & MCQ Haptic Feedback Reliability (`KeypadHaptics.kt`)**:
+  - Restored direct `Vibrator` dispatch (`VibrationEffect.createPredefined(EFFECT_CLICK)` on API 29+, 20 ms `createOneShot` on API 26–28, and 20 ms `vibrate` below API 26) without `USAGE_TOUCH` / `USAGE_HARDWARE_FEEDBACK` restrictions or short-circuiting on muted `View.performHapticFeedback`, so in-app **Haptic Keystrokes** vibrate reliably across Android 13–16 and OEM skins just like `v1.3.0`.
+  - Kept `View.performHapticFeedback(..., FLAG_IGNORE_VIEW_SETTING)` as a safe fallback when no vibrator is present or vibrator calls fail.
+  - Hardened `Modifier.hapticClickable` pointer-down state reset on cancelled/overlapping touch streams and triggered press audio prior to synchronous Vibrator Binder IPC.
+
+### Changed
+- **Instant Keypad Tap Audio (`WavPcmDecoder.kt`, `ZenSoundPlayer.kt`, `ZenMathViewModel.kt`, `ZenMathApp.kt`, `res/raw/sfx_*.wav`)**:
+  - Resampled all `res/raw/sfx_*.wav` assets from 44.1 kHz to 48 kHz to match the native Android `AudioFlinger` fast-mixer rate without software resampling.
+  - Added a 4-voice pre-loaded `MODE_STATIC` + `PERFORMANCE_MODE_LOW_LATENCY` `AudioTrack` pool (`StaticKeyTapPool`) for `KEY_TAP` with automatic native sample-rate matching via `WavPcmDecoder`.
+  - Added a foreground-only gameplay audio keep-alive (`GameplayAudioKeepAlive`) scoped to `ZenScreen.PLAYING` while the app is started, preventing audio HAL standby wakeup lag between questions while initializing audio resources off the main thread.
+
 ## [1.4.0] - 2026-12-03
 
 ### Added

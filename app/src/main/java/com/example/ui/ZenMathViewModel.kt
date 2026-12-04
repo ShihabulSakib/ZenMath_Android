@@ -39,6 +39,7 @@ import com.example.domain.WeakSpotsSummary
 import com.example.domain.drills.TopicTagResolver
 import com.example.notifications.NotificationScheduler
 import com.example.ui.components.MainTab
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,13 +83,43 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     private val db = ZenMathDatabase.getDatabase(application)
     private val preferencesManager = PreferencesManager(application)
     private val repository = ZenMathRepository(db.dao(), preferencesManager)
-    private val soundPlayer = ZenSoundPlayer(application)
+    private val soundLock = Any()
+
+    @Volatile
+    private var soundPlayer: ZenSoundPlayer? = null
+    private var soundInitStarted = false
+    private var viewModelCleared = false
+    private var pendingGameplayActive: Pair<Boolean, Boolean>? = null
 
     init {
         com.example.data.ConstantsData.preload(application)
         val settings = preferencesManager.loadSettings()
+        if (settings.soundEnabled) {
+            ensureSoundPlayerInitialized()
+        }
         if (settings.notificationsEnabled) {
             NotificationScheduler.scheduleReminders(application, settings.notificationTimes)
+        }
+    }
+
+    private fun ensureSoundPlayerInitialized() {
+        synchronized(soundLock) {
+            if (viewModelCleared || soundInitStarted) return
+            soundInitStarted = true
+        }
+        val appContext = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) {
+            val created = ZenSoundPlayer(appContext)
+            synchronized(soundLock) {
+                if (viewModelCleared) {
+                    created.release()
+                } else {
+                    soundPlayer = created
+                    pendingGameplayActive?.let { (active, enabled) ->
+                        created.setGameplayActive(active = active, soundEnabled = enabled)
+                    }
+                }
+            }
         }
     }
 
@@ -637,7 +668,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
         recordResult(isCorrect, input, timedOut = false)
         _feedback.value = if (isCorrect) FeedbackType.CORRECT else FeedbackType.INCORRECT
-        soundPlayer.play(
+        soundPlayer?.play(
             if (isCorrect) ZenSoundEffect.CORRECT else ZenSoundEffect.INCORRECT,
             enabled = settingsFlow.value.soundEnabled
         )
@@ -678,7 +709,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
         recordResult(isCorrect = false, userAns = null, timedOut = true)
         _feedback.value = FeedbackType.TIMEOUT
-        soundPlayer.play(ZenSoundEffect.TIMEOUT, enabled = settingsFlow.value.soundEnabled)
+        soundPlayer?.play(ZenSoundEffect.TIMEOUT, enabled = settingsFlow.value.soundEnabled)
         _streak.value = 0
 
         val isSpeedRound = _selectedMode.value == GameMode.SPEED_ROUND
@@ -841,7 +872,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
             applyAdaptiveDifficulty(accuracy)
         }
 
-        soundPlayer.play(ZenSoundEffect.SESSION_COMPLETE, enabled = settingsFlow.value.soundEnabled)
+        soundPlayer?.play(ZenSoundEffect.SESSION_COMPLETE, enabled = settingsFlow.value.soundEnabled)
         _currentScreen.value = ZenScreen.RESULTS
     }
 
@@ -1036,6 +1067,9 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveSettings(newSettings: GameSettings) {
         preferencesManager.saveSettings(newSettings)
+        if (newSettings.soundEnabled) {
+            ensureSoundPlayerInitialized()
+        }
         if (newSettings.notificationsEnabled) {
             NotificationScheduler.scheduleReminders(
                 getApplication(),
@@ -1047,16 +1081,40 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun playKeyTapSound() {
-        soundPlayer.play(ZenSoundEffect.KEY_TAP, enabled = settingsFlow.value.soundEnabled)
+        if (settingsFlow.value.soundEnabled) {
+            ensureSoundPlayerInitialized()
+        }
+        soundPlayer?.play(ZenSoundEffect.KEY_TAP, enabled = settingsFlow.value.soundEnabled)
+    }
+
+    fun updateGameplayAudioActive(
+        isPlayingScreen: Boolean,
+        isForeground: Boolean,
+        soundEnabled: Boolean
+    ) {
+        val active = isPlayingScreen && isForeground
+        if (soundEnabled) {
+            ensureSoundPlayerInitialized()
+        }
+        val player = synchronized(soundLock) {
+            pendingGameplayActive = active to soundEnabled
+            soundPlayer
+        }
+        player?.setGameplayActive(active = active, soundEnabled = soundEnabled)
     }
 
     fun playSoundTogglePreview() {
-        soundPlayer.play(ZenSoundEffect.CORRECT, enabled = true)
+        ensureSoundPlayerInitialized()
+        soundPlayer?.play(ZenSoundEffect.CORRECT, enabled = true)
     }
 
     override fun onCleared() {
         stopTimer()
-        soundPlayer.release()
+        val toRelease = synchronized(soundLock) {
+            viewModelCleared = true
+            soundPlayer.also { soundPlayer = null }
+        }
+        toRelease?.release()
         super.onCleared()
     }
 
