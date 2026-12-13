@@ -115,6 +115,7 @@ object MistakeSelector {
         val items = mutableListOf<MistakeItem>()
         for ((pair, attempts) in grouped) {
             val (drillMode, qText) = pair
+            if (drillMode == GameMode.PERIODIC_TABLE) continue
             if (qText.isBlank()) continue
             val wrongAttempts = attempts.filter { !it.isCorrect }
             if (wrongAttempts.isEmpty()) continue

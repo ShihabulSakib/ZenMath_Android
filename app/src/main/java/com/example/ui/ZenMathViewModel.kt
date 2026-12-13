@@ -6,6 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.audio.ZenSoundEffect
 import com.example.audio.ZenSoundPlayer
 import com.example.data.MemoryTableCategory
+import com.example.data.PeriodicElement
+import com.example.data.PeriodicImportResult
+import com.example.data.PeriodicPreferences
+import com.example.data.PeriodicProgressData
+import com.example.data.PeriodicProgressStore
 import com.example.data.PreferencesManager
 import com.example.data.QuestionRecordEntity
 import com.example.data.SessionEntity
@@ -26,6 +31,14 @@ import com.example.domain.MemoryDirection
 import com.example.domain.MistakeItem
 import com.example.domain.MonotonicClock
 import com.example.domain.MultiplicationNumberType
+import com.example.domain.PeriodicDeckFilter
+import com.example.domain.PeriodicGroupAnswer
+import com.example.domain.PeriodicPracticeMode
+import com.example.domain.PeriodicQuestion
+import com.example.domain.PeriodicQuestionKind
+import com.example.domain.PeriodicQuestionType
+import com.example.domain.PeriodicQuizEngine
+import com.example.domain.PeriodicTopic
 import com.example.domain.PhSubType
 import com.example.domain.ProblemCodec
 import com.example.domain.QuestionGenerator
@@ -60,11 +73,46 @@ enum class ZenScreen {
     PLAYING,
     RESULTS,
     MISTAKE_REVIEW,
+    PERIODIC_SETUP,
+    PERIODIC_PLAYING,
+    PERIODIC_RESULTS,
     REVISION,
     STATS,
     HISTORY,
     SETTINGS
 }
+
+data class PeriodicAnswerFeedback(
+    val isCorrect: Boolean,
+    val headline: String,
+    val chosenIndex: Int? = null,
+    val typedInput: String? = null,
+    val selectedPeriod: Int? = null,
+    val selectedGroup: PeriodicGroupAnswer? = null
+)
+
+data class PeriodicSessionState(
+    val mode: PeriodicPracticeMode,
+    val topics: Set<PeriodicTopic>,
+    val types: List<PeriodicQuestionType>,
+    val deck: List<PeriodicElement>,
+    val customSymbols: List<String>? = null,
+    val length: Int,
+    val index: Int = 0,
+    val answeredCount: Int = 0,
+    val correctCount: Int = 0,
+    val streak: Int = 0,
+    val bestStreak: Int = 0,
+    val recent: List<String> = emptyList(),
+    val used: List<String> = emptyList(),
+    val missedSymbols: List<String> = emptyList(),
+    val currentQuestion: PeriodicQuestion? = null,
+    val answered: PeriodicAnswerFeedback? = null,
+    val selectedPeriod: Int? = null,
+    val selectedGroup: PeriodicGroupAnswer? = null,
+    val questionResults: List<QuestionResult> = emptyList(),
+    val questionElapsedMs: Long = 0L
+)
 
 enum class MistakeReviewScope {
     SESSION,
@@ -82,6 +130,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     private val db = ZenMathDatabase.getDatabase(application)
     private val preferencesManager = PreferencesManager(application)
+    private val periodicStore = PeriodicProgressStore(application)
     private val repository = ZenMathRepository(db.dao(), preferencesManager)
     private val soundLock = Any()
 
@@ -134,6 +183,10 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     val settingsFlow: StateFlow<GameSettings> = preferencesManager.settingsFlow
     val dailyProgressFlow: StateFlow<Int> = preferencesManager.dailyProgressFlow
     val bestStreakFlow: StateFlow<Int> = preferencesManager.bestStreakFlow
+    val periodicProgressFlow: StateFlow<PeriodicProgressData> = periodicStore.progressFlow
+
+    private val _periodicSession = MutableStateFlow<PeriodicSessionState?>(null)
+    val periodicSession: StateFlow<PeriodicSessionState?> = _periodicSession.asStateFlow()
 
     // Game Setup Configuration
     private val _selectedMode = MutableStateFlow(GameMode.ADDITION)
@@ -328,6 +381,9 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     // Timers
     private var timerJob: Job? = null
+    private var periodicTimerJob: Job? = null
+    private var periodicAutoAdvanceJob: Job? = null
+    private var periodicQuestionStartMs: Long = 0L
     private var questionStartTimeMs: Long = 0L
     private var sessionStartTimeMs: Long = 0L
     private var isProcessingAnswer: Boolean = false
@@ -355,6 +411,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     // Navigation
     fun navigateTo(screen: ZenScreen) {
         stopTimer()
+        stopPeriodicTimers()
         _currentScreen.value = screen
         when (screen) {
             ZenScreen.MENU -> _selectedTab.value = MainTab.PRACTICE
@@ -367,6 +424,8 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectTab(tab: MainTab) {
+        stopTimer()
+        stopPeriodicTimers()
         _selectedTab.value = tab
         when (tab) {
             MainTab.PRACTICE -> _currentScreen.value = ZenScreen.MENU
@@ -382,10 +441,16 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
         _allowRemainder.value = false
         _allowNegativeResults.value = false
         _mcqEnabled.value = false
-        if (mode == GameMode.MULTIPLICATION_TABLE || mode == GameMode.FACTOR_FINDING) {
-            _currentScreen.value = ZenScreen.SPECIAL_MENU
-        } else {
-            _currentScreen.value = ZenScreen.SETUP
+        when (mode) {
+            GameMode.MULTIPLICATION_TABLE, GameMode.FACTOR_FINDING -> {
+                _currentScreen.value = ZenScreen.SPECIAL_MENU
+            }
+            GameMode.PERIODIC_TABLE -> {
+                _currentScreen.value = ZenScreen.PERIODIC_SETUP
+            }
+            else -> {
+                _currentScreen.value = ZenScreen.SETUP
+            }
         }
     }
 
@@ -1009,6 +1074,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             GameMode.ATOMIC_MASSES -> QuestionGenerator.generateAtomicMassQuestion()
+            GameMode.PERIODIC_TABLE -> QuestionGenerator.generateAtomicMassQuestion()
             GameMode.UNIT_CONVERSIONS -> QuestionGenerator.generateUnitConversionQuestion()
             GameMode.MATH_CONSTANTS -> QuestionGenerator.generateMathConstantQuestion(_constantsMathSubtype.value)
             else -> QuestionGenerator.generateStandardQuestion("+", digitsVal, diff, _allowRemainder.value, _allowNegativeResults.value)
@@ -1110,6 +1176,7 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
 
     override fun onCleared() {
         stopTimer()
+        stopPeriodicTimers()
         val toRelease = synchronized(soundLock) {
             viewModelCleared = true
             soundPlayer.also { soundPlayer = null }
@@ -1121,7 +1188,390 @@ class ZenMathViewModel(application: Application) : AndroidViewModel(application)
     fun clearAllData() {
         viewModelScope.launch {
             repository.clearAllData()
+            periodicStore.clearAll()
         }
+    }
+
+    // =========================================================================
+    // Periodic Table Practice (Native Compose Port of PeriodicPractice)
+    // =========================================================================
+
+    fun updatePeriodicPrefs(transform: (PeriodicPreferences) -> PeriodicPreferences) {
+        periodicStore.updatePrefs(transform)
+    }
+
+    fun resetPeriodicStats() {
+        periodicStore.resetStats()
+    }
+
+    fun exportPeriodicJson(): String = periodicStore.exportJson()
+
+    fun importPeriodicJson(text: String): PeriodicImportResult = periodicStore.importJson(text)
+
+    fun startPeriodicWeakDrill() {
+        val weakSyms = PeriodicQuizEngine.weakList(periodicProgressFlow.value.stats).map { it.element.symbol }
+        if (weakSyms.isEmpty()) return
+        startPeriodicSession(customSymbols = weakSyms)
+    }
+
+    fun startPeriodicSession(customSymbols: List<String>? = null) {
+        stopTimer()
+        stopPeriodicTimers()
+        val data = periodicProgressFlow.value
+        val prefs = data.prefs
+        val deck = PeriodicQuizEngine.buildDeck(
+            filter = if (customSymbols != null) PeriodicDeckFilter.ALL else prefs.launcherDeck,
+            tag = prefs.launcherTag,
+            customSymbols = customSymbols,
+            stats = data.stats
+        )
+        if (deck.isEmpty()) return
+
+        val mode = prefs.launcherMode
+        val types = PeriodicQuizEngine.typesForSession(mode, prefs.launcherTopics)
+        val length = customSymbols?.size ?: prefs.launcherLength
+
+        val initialSession = PeriodicSessionState(
+            mode = mode,
+            topics = prefs.launcherTopics,
+            types = types,
+            deck = deck,
+            customSymbols = customSymbols,
+            length = length
+        )
+        _selectedMode.value = GameMode.PERIODIC_TABLE
+        _periodicSession.value = initialSession
+        _currentScreen.value = ZenScreen.PERIODIC_PLAYING
+        advancePeriodicQuestion(initialSession)
+    }
+
+    fun answerPeriodicMcq(chosenIndex: Int) {
+        val s = _periodicSession.value ?: return
+        val q = s.currentQuestion ?: return
+        if (s.answered != null || q.kind != PeriodicQuestionKind.MCQ) return
+        if (chosenIndex !in q.options.indices) return
+        val isCorrect = chosenIndex == q.correctIndex
+        val correctText = q.options[q.correctIndex]
+        val chosenText = q.options[chosenIndex]
+        registerPeriodicAnswer(
+            session = s,
+            question = q,
+            isCorrect = isCorrect,
+            userAnswerText = chosenText,
+            correctAnswerText = correctText,
+            feedback = PeriodicAnswerFeedback(
+                isCorrect = isCorrect,
+                headline = "Answer: $correctText",
+                chosenIndex = chosenIndex
+            )
+        )
+    }
+
+    fun selectPeriodicPeriod(period: Int) {
+        val s = _periodicSession.value ?: return
+        val q = s.currentQuestion ?: return
+        if (s.answered != null || q.kind != PeriodicQuestionKind.POSITION) return
+        val updated = s.copy(selectedPeriod = period)
+        if (updated.selectedGroup != null) {
+            finishPeriodicPosition(updated, q)
+        } else {
+            _periodicSession.value = updated
+        }
+    }
+
+    fun selectPeriodicGroup(group: PeriodicGroupAnswer) {
+        val s = _periodicSession.value ?: return
+        val q = s.currentQuestion ?: return
+        if (s.answered != null || q.kind != PeriodicQuestionKind.POSITION) return
+        val updated = s.copy(selectedGroup = group)
+        if (updated.selectedPeriod != null) {
+            finishPeriodicPosition(updated, q)
+        } else {
+            _periodicSession.value = updated
+        }
+    }
+
+    private fun finishPeriodicPosition(s: PeriodicSessionState, q: PeriodicQuestion) {
+        val res = PeriodicQuizEngine.checkPosition(q.element, s.selectedPeriod, s.selectedGroup)
+        val groupDesc = when (val g = s.selectedGroup) {
+            is PeriodicGroupAnswer.Iupac -> "Group ${g.group}"
+            PeriodicGroupAnswer.Lanthanoid -> PeriodicQuizEngine.LAN
+            PeriodicGroupAnswer.Actinoid -> PeriodicQuizEngine.ACT
+            null -> "?"
+        }
+        val userText = "Period ${s.selectedPeriod ?: "?"}, $groupDesc"
+        val headline = "${if (res.periodOk) "Period ✓" else "Period ✗"}, ${if (res.groupOk) "Group ✓" else "Group ✗"} — ${q.positionAnswerText}"
+        registerPeriodicAnswer(
+            session = s,
+            question = q,
+            isCorrect = res.correct,
+            userAnswerText = userText,
+            correctAnswerText = q.positionAnswerText,
+            feedback = PeriodicAnswerFeedback(
+                isCorrect = res.correct,
+                headline = headline,
+                selectedPeriod = s.selectedPeriod,
+                selectedGroup = s.selectedGroup
+            )
+        )
+    }
+
+    fun submitPeriodicTyping(rawInput: String) {
+        val s = _periodicSession.value ?: return
+        val q = s.currentQuestion ?: return
+        if (s.answered != null || q.kind != PeriodicQuestionKind.TYPING) return
+        val res = PeriodicQuizEngine.checkTyped(q.type, q.element, rawInput)
+        val massNote = if (q.type == PeriodicQuestionType.SYMBOL_MASS) {
+            " (exam ${PeriodicQuizEngine.fmtMass(q.element.atomicMass)} · precise ${PeriodicQuizEngine.fmtMass(q.element.atomicMassPrecise)})"
+        } else ""
+        registerPeriodicAnswer(
+            session = s,
+            question = q,
+            isCorrect = res.correct,
+            userAnswerText = rawInput.trim(),
+            correctAnswerText = res.canonical,
+            feedback = PeriodicAnswerFeedback(
+                isCorrect = res.correct,
+                headline = "Answer: ${res.canonical}$massNote",
+                typedInput = rawInput
+            )
+        )
+    }
+
+    private fun registerPeriodicAnswer(
+        session: PeriodicSessionState,
+        question: PeriodicQuestion,
+        isCorrect: Boolean,
+        userAnswerText: String,
+        correctAnswerText: String,
+        feedback: PeriodicAnswerFeedback
+    ) {
+        stopPeriodicTimers()
+        val elapsedMs = (MonotonicClock.nowMs() - periodicQuestionStartMs).coerceAtLeast(1L)
+        val elapsedSec = ((elapsedMs + 500L) / 1000L).toInt().coerceAtLeast(1)
+
+        val nextStreak = if (isCorrect) session.streak + 1 else 0
+        val nextBest = maxOf(session.bestStreak, nextStreak)
+        val nextCorrect = session.correctCount + if (isCorrect) 1 else 0
+        val nextMissed = if (isCorrect) session.missedSymbols else session.missedSymbols + question.element.symbol
+
+        val qDisplay = when {
+            question.cell != null -> "${question.ask} (R${question.cell.row}C${question.cell.col})"
+            question.sub.isNotBlank() -> "${question.ask}: ${question.prompt} (${question.sub})"
+            else -> "${question.ask}: ${question.prompt}"
+        }
+
+        val qResult = QuestionResult(
+            num1 = question.element.atomicNumber.toDouble(),
+            num2 = question.element.atomicMass,
+            operation = "Periodic Table",
+            correctAnswer = correctAnswerText,
+            userAnswer = userAnswerText,
+            isCorrect = isCorrect,
+            timeTaken = elapsedSec,
+            timedOut = false,
+            timeTakenMs = elapsedMs,
+            questionText = qDisplay,
+            topicTag = "periodic-${question.type.key}",
+            hintUsed = false,
+            solutionSteps = listOf(question.explain),
+            drillModeId = GameMode.PERIODIC_TABLE.id,
+            answerFormat = question.kind.key
+        )
+
+        periodicStore.recordAnswer(
+            symbol = question.element.symbol,
+            typeKey = question.type.key,
+            isCorrect = isCorrect,
+            currentStreak = nextStreak
+        )
+
+        soundPlayer?.play(
+            if (isCorrect) ZenSoundEffect.CORRECT else ZenSoundEffect.INCORRECT,
+            enabled = settingsFlow.value.soundEnabled
+        )
+
+        val updatedSession = session.copy(
+            answeredCount = session.answeredCount + 1,
+            correctCount = nextCorrect,
+            streak = nextStreak,
+            bestStreak = nextBest,
+            missedSymbols = nextMissed,
+            answered = feedback,
+            questionResults = session.questionResults + qResult,
+            questionElapsedMs = elapsedMs
+        )
+        _periodicSession.value = updatedSession
+
+        if (periodicProgressFlow.value.prefs.autoAdvance) {
+            periodicAutoAdvanceJob = viewModelScope.launch {
+                delay(1200L)
+                if (_currentScreen.value == ZenScreen.PERIODIC_PLAYING &&
+                    _periodicSession.value?.answered != null
+                ) {
+                    nextPeriodicQuestion()
+                }
+            }
+        }
+    }
+
+    fun nextPeriodicQuestion() {
+        val s = _periodicSession.value ?: return
+        stopPeriodicTimers()
+        if (s.length > 0 && s.answeredCount >= s.length) {
+            completePeriodicSession(s)
+        } else {
+            advancePeriodicQuestion(s)
+        }
+    }
+
+    private fun advancePeriodicQuestion(s: PeriodicSessionState) {
+        val data = periodicProgressFlow.value
+        val pick = PeriodicQuizEngine.pickNext(
+            deck = s.deck,
+            types = s.types,
+            stats = data.stats,
+            recent = s.recent,
+            used = s.used
+        )
+        val nextUsed = if (pick.resetUsed) listOf(pick.element.symbol) else s.used + pick.element.symbol
+        val nextRecent = (s.recent + pick.element.symbol).takeLast(5)
+        val nextQuestion = when (s.mode) {
+            PeriodicPracticeMode.TYPING -> PeriodicQuizEngine.makeTypingQuestion(
+                type = pick.type,
+                element = pick.element,
+                deck = s.deck
+            )
+            PeriodicPracticeMode.POSITION -> {
+                if (kotlin.random.Random.nextDouble() < 0.3) {
+                    PeriodicQuizEngine.makeMcqQuestion(
+                        type = PeriodicQuestionType.CELL_ELEMENT,
+                        element = pick.element,
+                        deck = s.deck,
+                        optionCount = data.prefs.optionCount,
+                        showClassical = data.prefs.showClassical
+                    )
+                } else {
+                    PeriodicQuizEngine.makePositionQuestion(
+                        element = pick.element,
+                        deck = s.deck
+                    )
+                }
+            }
+            PeriodicPracticeMode.MCQ -> PeriodicQuizEngine.makeMcqQuestion(
+                type = pick.type,
+                element = pick.element,
+                deck = s.deck,
+                optionCount = data.prefs.optionCount,
+                showClassical = data.prefs.showClassical
+            )
+        }
+
+        _periodicSession.value = s.copy(
+            index = s.answeredCount,
+            used = nextUsed,
+            recent = nextRecent,
+            currentQuestion = nextQuestion,
+            answered = null,
+            selectedPeriod = null,
+            selectedGroup = null,
+            questionElapsedMs = 0L
+        )
+        startPeriodicStopwatch()
+    }
+
+    fun endPeriodicSession() {
+        stopPeriodicTimers()
+        val s = _periodicSession.value
+        if (s != null && s.answeredCount > 0) {
+            completePeriodicSession(s)
+        } else {
+            _periodicSession.value = null
+            _currentScreen.value = ZenScreen.PERIODIC_SETUP
+        }
+    }
+
+    private fun completePeriodicSession(s: PeriodicSessionState) {
+        stopPeriodicTimers()
+        val results = s.questionResults
+        val totalQ = results.size
+        val correctCount = results.count { it.isCorrect }
+        val avgTimeMs = if (totalQ > 0) results.sumOf { it.timeTakenMs }.toDouble() / totalQ.toDouble() else 0.0
+        val durationSec = results.sumOf { it.timeTakenMs }.toDouble() / 1000.0
+        val sessionId = UUID.randomUUID().toString()
+        val nowMs = System.currentTimeMillis()
+
+        val sessionEntity = SessionEntity(
+            id = sessionId,
+            date = DateBucketUtils.nowUtcIso(nowMs),
+            mode = GameMode.PERIODIC_TABLE.id,
+            totalQuestions = totalQ,
+            correct = correctCount,
+            avgTimeMs = avgTimeMs,
+            difficulty = s.mode.key,
+            duration = durationSec,
+            localDate = DateBucketUtils.formatLocalDate(nowMs),
+            sessionType = SessionEntity.SESSION_TYPE_NORMAL
+        )
+
+        val questionEntities = results.map { r ->
+            QuestionRecordEntity(
+                sessionId = sessionId,
+                num1 = r.num1,
+                num2 = r.num2,
+                operation = r.operation,
+                correctAnswer = r.correctAnswer,
+                userAnswer = r.userAnswer,
+                timeMs = r.timeTakenMs,
+                isCorrect = r.isCorrect,
+                mode = GameMode.PERIODIC_TABLE.id,
+                difficulty = s.mode.key,
+                questionText = r.questionText,
+                topicTag = r.topicTag,
+                hintUsed = false,
+                drillMode = GameMode.PERIODIC_TABLE.id,
+                answerFormat = r.answerFormat
+            )
+        }
+
+        viewModelScope.launch {
+            repository.insertSession(sessionEntity, questionEntities)
+        }
+        preferencesManager.incrementDailyProgress()
+        soundPlayer?.play(ZenSoundEffect.SESSION_COMPLETE, enabled = settingsFlow.value.soundEnabled)
+        _currentScreen.value = ZenScreen.PERIODIC_RESULTS
+    }
+
+    fun drillPeriodicMissed() {
+        val missed = _periodicSession.value?.missedSymbols?.distinct().orEmpty()
+        if (missed.isEmpty()) return
+        startPeriodicSession(customSymbols = missed)
+    }
+
+    fun restartPeriodicSession() {
+        val custom = _periodicSession.value?.customSymbols
+        startPeriodicSession(customSymbols = custom)
+    }
+
+    private fun startPeriodicStopwatch() {
+        periodicTimerJob?.cancel()
+        periodicQuestionStartMs = MonotonicClock.nowMs()
+        periodicTimerJob = viewModelScope.launch {
+            while (true) {
+                delay(100L)
+                val cur = _periodicSession.value ?: break
+                if (cur.answered != null) break
+                val elapsed = (MonotonicClock.nowMs() - periodicQuestionStartMs).coerceAtLeast(0L)
+                _periodicSession.value = cur.copy(questionElapsedMs = elapsed)
+            }
+        }
+    }
+
+    private fun stopPeriodicTimers() {
+        periodicTimerJob?.cancel()
+        periodicTimerJob = null
+        periodicAutoAdvanceJob?.cancel()
+        periodicAutoAdvanceJob = null
     }
 
     suspend fun exportBackup(): String {

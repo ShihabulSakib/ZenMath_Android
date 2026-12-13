@@ -464,10 +464,31 @@ object DrillRegistry {
             supportsMcq = true
         ),
         DrillSpec(
+            mode = GameMode.PERIODIC_TABLE,
+            category = DrillCategory.CONSTANTS,
+            title = "Periodic Table",
+            summary = "59 essential HSC elements: symbols, names, atomic numbers, groups/periods, grid cells, and exam atomic masses.",
+            details = "Comprehensive Bangladesh HSC & engineering admission practice across 59 essential elements with 4/6-option MCQ, two-step Period/Group + mini-grid Position mode, Typing mode (accepting alternate/Latin names and exam/precise masses), and Leitner 3-box spaced repetition.",
+            questionFormats = listOf(
+                QuestionFormat("MCQ (4 or 6 options)", "Symbol ↔ Name, Z ↔ Symbol, Period/Group, Exam Mass, Grid Cell", "Cu → Exam mass?", "63.5", "Lookalike & neighbor distractors with ±0.3 mass separation."),
+                QuestionFormat("Position Mode", "Pick Period (1–7) + Group (1–18 or f-series) or highlighted cell", "Fe → Period & Group", "Period 4, Group 8", "Includes reverse highlighted 18×10 mini-grid cell identification."),
+                QuestionFormat("Typing Mode", "Type Name, Symbol, Atomic Number, or Exam Mass", "S → Element name", "Sulfur", "Accepts alternate spellings (Sulphur, Aluminum, Cesium, Latin names) and ±0.15 IUPAC mass.")
+            ),
+            parameters = listOf(
+                DrillParam("Mode", "MCQ (4 or 6), Position, or Typing", "MCQ"),
+                DrillParam("Topics", "Symbol ↔ Name, Number ↔ Symbol, Position, Atomic Mass, Grid Cell", "All 5 topics"),
+                DrillParam("Deck Filter", "All 59, Weak (Leitner Box 1), or by HSC Exam Tag", "All 59"),
+                DrillParam("Session Length", "10, 20, 40, or Endless", "20")
+            ),
+            answerChecking = "Exact / alternate-name case-insensitive matching, exam mass + ±0.15 IUPAC tolerance, and two-step Period + Group/f-series validation.",
+            timingAndScoring = "Live stopwatch with Leitner 3-box spaced repetition per element & question type.",
+            supportsMcq = true
+        ),
+        DrillSpec(
             mode = GameMode.ATOMIC_MASSES,
             category = DrillCategory.CONSTANTS,
             title = "Atomic Masses",
-            summary = "Relative atomic masses (Aᵣ) of 39 curriculum-critical chemical elements.",
+            summary = "Legacy standalone relative atomic masses (Aᵣ) drill, now superseded by Periodic Table.",
             details = "Tests recall of standard HSC atomic masses (e.g., H = 1, C = 12, N = 14, O = 16, Na = 23, Cl = 35.5, Cu = 63.5, Ag = 108) used in stoichiometry and molarity problems.",
             questionFormats = listOf(
                 QuestionFormat("Element to Atomic Mass", "Relative atomic mass of Element (Symbol)", "Relative atomic mass of Chlorine (Cl)", "35.5", "Accepts standard course mass within ±0.05.")
@@ -477,7 +498,8 @@ object DrillRegistry {
             ),
             answerChecking = "AbsoluteTolerance(±0.05) accepting both course mass and IUPAC conventional value.",
             timingAndScoring = "Per-question countdown timer (default 20s).",
-            supportsMcq = true
+            supportsMcq = true,
+            isLegacy = true
         ),
         DrillSpec(
             mode = GameMode.UNIT_CONVERSIONS,

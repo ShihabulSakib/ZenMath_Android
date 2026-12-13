@@ -5,6 +5,20 @@ All notable changes to ZenMath will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-13
+
+### Added
+- **Native Periodic Table Practice Integration (`PeriodicTableData`, `PeriodicQuizEngine`, `PeriodicProgressStore`, `PeriodicPracticeScreens`, `PeriodicTableComponents`)**:
+  - Replaced the home `At. Mass` tile with **Periodic** (`GameMode.PERIODIC_TABLE`, 59 essential HSC elements + 59 dimmed context cells), preserving legacy `ATOMIC_MASSES` compatibility in historical records.
+  - Added all three PWA practice modes natively in Jetpack Compose: **MCQ (4 or 6 options)** with lookalike/neighbor distractors and `±0.3` mass separation, **Position** (2-step Period `1–7` + Group `1–18`/f-series + 18×10 mini-grid cell questions), and **Typing** (case-insensitive alternate/Latin names and exam/`±0.15` IUPAC atomic mass tolerance).
+  - Added **Leitner 3-box spaced repetition** (`zenmath_periodic_prefs`) with Weak (Box 1) drill, Missed-element drill, `ptp.v1` JSON backup/import in Settings, and unified Room session + Daily Goal tracking.
+- **Periodic Tab in Revision (`RevisionScreen`, `PeriodicRevisionTab`)**:
+  - Added **Periodic** as the 3rd Revision tab (immediately after **Tables** and **Powers**) with an interactive 18-column table (`Symbols` / `Numbers` / `Masses`, `1×`/`2×` zoom, category legend, HSC 41-d rule toggle, and element detail bottom sheets) plus a searchable **Mastery & All 59** reference & Leitner weak-element view.
+
+### Changed
+- **HSC Exam Atomic Masses (`hsc_physics_chemistry_constants.json`)**:
+  - Updated the 7 differing elements in `common_hsc_atomic_masses` (`K` → `39.1`, `Mn` → `54.93`, `Fe` → `55.85`, `Ni` → `58.7`, `Zn` → `65.4`, `As` → `74.9`, `Hg` → `200.5`) to match PeriodicPractice's HSC exam values while retaining all 39 entries for `Constants → Atomic Masses`.
+
 ## [1.4.1] - 2026-12-04
 
 ### Fixed

@@ -36,6 +36,9 @@ import com.example.ui.screens.GameSetupScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.MainMenuScreen
 import com.example.ui.screens.MistakeReviewScreen
+import com.example.ui.screens.PeriodicGameScreen
+import com.example.ui.screens.PeriodicResultsScreen
+import com.example.ui.screens.PeriodicSetupScreen
 import com.example.ui.screens.ResultsScreen
 import com.example.ui.screens.RevisionScreen
 import com.example.ui.screens.SettingsScreen
@@ -113,6 +116,8 @@ fun ZenMathApp(
     val mistakeIncludeResolved by viewModel.mistakeIncludeResolved.collectAsState()
     val lastCompletedSessionId by viewModel.lastCompletedSessionId.collectAsState()
     val replayQueueSize by viewModel.replayQueueSize.collectAsState()
+    val periodicProgress by viewModel.periodicProgressFlow.collectAsState()
+    val periodicSession by viewModel.periodicSession.collectAsState()
 
     var isAppForeground by remember { mutableStateOf(false) }
     LifecycleStartEffect(Unit) {
@@ -128,7 +133,7 @@ fun ZenMathApp(
     }
     LaunchedEffect(currentScreen, isAppForeground, settings.soundEnabled) {
         viewModel.updateGameplayAudioActive(
-            isPlayingScreen = currentScreen == ZenScreen.PLAYING,
+            isPlayingScreen = currentScreen == ZenScreen.PLAYING || currentScreen == ZenScreen.PERIODIC_PLAYING,
             isForeground = isAppForeground,
             soundEnabled = settings.soundEnabled
         )
@@ -138,7 +143,8 @@ fun ZenMathApp(
     BackHandler(enabled = currentScreen != ZenScreen.MENU) {
         when (currentScreen) {
             ZenScreen.PLAYING -> viewModel.onQuitGame()
-            ZenScreen.RESULTS -> viewModel.navigateTo(ZenScreen.MENU)
+            ZenScreen.PERIODIC_PLAYING -> viewModel.endPeriodicSession()
+            ZenScreen.RESULTS, ZenScreen.PERIODIC_RESULTS -> viewModel.navigateTo(ZenScreen.MENU)
             ZenScreen.MISTAKE_REVIEW -> {
                 if (mistakeReviewScope == MistakeReviewScope.SESSION) {
                     viewModel.navigateTo(ZenScreen.RESULTS)
@@ -146,7 +152,7 @@ fun ZenMathApp(
                     viewModel.navigateTo(ZenScreen.STATS)
                 }
             }
-            ZenScreen.SETUP, ZenScreen.SPECIAL_MENU -> viewModel.navigateTo(ZenScreen.MENU)
+            ZenScreen.SETUP, ZenScreen.SPECIAL_MENU, ZenScreen.PERIODIC_SETUP -> viewModel.navigateTo(ZenScreen.MENU)
             ZenScreen.REVISION, ZenScreen.STATS, ZenScreen.HISTORY, ZenScreen.SETTINGS -> {
                 viewModel.selectTab(MainTab.PRACTICE)
             }
@@ -338,8 +344,58 @@ fun ZenMathApp(
                     )
                 }
 
+                ZenScreen.PERIODIC_SETUP -> {
+                    PeriodicSetupScreen(
+                        progressData = periodicProgress,
+                        onUpdatePrefs = { viewModel.updatePeriodicPrefs(it) },
+                        onStartSession = { viewModel.startPeriodicSession() },
+                        onStartWeakDrill = { viewModel.startPeriodicWeakDrill() },
+                        onBack = { viewModel.navigateTo(ZenScreen.MENU) }
+                    )
+                }
+
+                ZenScreen.PERIODIC_PLAYING -> {
+                    val pSession = periodicSession
+                    if (pSession != null) {
+                        PeriodicGameScreen(
+                            session = pSession,
+                            prefs = periodicProgress.prefs,
+                            showStreak = settings.showStreak,
+                            hapticFeedbackEnabled = settings.hapticFeedback,
+                            stats = periodicProgress.stats,
+                            onAnswerMcq = { viewModel.answerPeriodicMcq(it) },
+                            onSelectPeriod = { viewModel.selectPeriodicPeriod(it) },
+                            onSelectGroup = { viewModel.selectPeriodicGroup(it) },
+                            onSubmitTyping = { viewModel.submitPeriodicTyping(it) },
+                            onNextQuestion = { viewModel.nextPeriodicQuestion() },
+                            onEndSession = { viewModel.endPeriodicSession() },
+                            onKeyPressSound = { viewModel.playKeyTapSound() }
+                        )
+                    }
+                }
+
+                ZenScreen.PERIODIC_RESULTS -> {
+                    val pSession = periodicSession
+                    if (pSession != null) {
+                        PeriodicResultsScreen(
+                            session = pSession,
+                            prefs = periodicProgress.prefs,
+                            stats = periodicProgress.stats,
+                            onDrillMissed = { viewModel.drillPeriodicMissed() },
+                            onPracticeAgain = { viewModel.restartPeriodicSession() },
+                            onChangeSetup = { viewModel.navigateTo(ZenScreen.PERIODIC_SETUP) },
+                            onMenu = { viewModel.navigateTo(ZenScreen.MENU) }
+                        )
+                    }
+                }
+
                 ZenScreen.REVISION -> {
-                    RevisionScreen()
+                    RevisionScreen(
+                        periodicProgress = periodicProgress,
+                        onUpdatePeriodicPrefs = { viewModel.updatePeriodicPrefs(it) },
+                        onDrillPeriodicWeak = { viewModel.startPeriodicWeakDrill() },
+                        onOpenPeriodicPractice = { viewModel.navigateTo(ZenScreen.PERIODIC_SETUP) }
+                    )
                 }
 
                 ZenScreen.STATS -> {
@@ -372,7 +428,12 @@ fun ZenMathApp(
                     SettingsScreen(
                         settings = settings,
                         onSaveSettings = { viewModel.saveSettings(it) },
-                        onPreviewSound = { viewModel.playSoundTogglePreview() }
+                        onPreviewSound = { viewModel.playSoundTogglePreview() },
+                        periodicProgress = periodicProgress,
+                        onUpdatePeriodicPrefs = { viewModel.updatePeriodicPrefs(it) },
+                        onResetPeriodicProgress = { viewModel.resetPeriodicStats() },
+                        onExportPeriodicJson = { viewModel.exportPeriodicJson() },
+                        onImportPeriodicJson = { json -> viewModel.importPeriodicJson(json) }
                     )
                 }
             }

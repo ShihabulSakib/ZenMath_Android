@@ -45,6 +45,7 @@ object TopicTagResolver {
         return when (mode) {
             GameMode.SQUARE_ROOT -> GameMode.SQUARE
             GameMode.MATH_CONSTANTS -> GameMode.CONSTANTS
+            GameMode.ATOMIC_MASSES -> GameMode.PERIODIC_TABLE
             else -> mode
         }
     }
@@ -71,6 +72,7 @@ object TopicTagResolver {
             tag.startsWith("composite-") || tag == "composite-logs-roots" -> GameMode.COMPOSITE_LOGS_ROOTS
             tag == "cubes" || tag == "powers" || tag == "cube-roots-exact" || tag == "cubes-and-powers" -> GameMode.CUBES_AND_POWERS
             tag.startsWith("atomic-mass-") || tag == "atomic-masses" -> GameMode.ATOMIC_MASSES
+            tag.startsWith("periodic-") || tag == "periodic-table" -> GameMode.PERIODIC_TABLE
             tag.startsWith("conversion-") || tag == "unit-conversions" -> GameMode.UNIT_CONVERSIONS
             tag.startsWith("math-constant-") || tag == "math-constants" -> GameMode.CONSTANTS
             tag.startsWith("reference-") || tag == "reference-values" -> GameMode.REFERENCE_VALUES
@@ -148,6 +150,22 @@ object TopicTagResolver {
             lower.startsWith("atomic-mass-") -> {
                 val sym = tag.removePrefix("atomic-mass-").replaceFirstChar { it.uppercase() }
                 "Atomic Mass · $sym"
+            }
+            lower.startsWith("periodic-") -> {
+                when (lower.removePrefix("periodic-")) {
+                    "symbol-name" -> "Periodic · Symbol → Name"
+                    "name-symbol" -> "Periodic · Name → Symbol"
+                    "number-symbol" -> "Periodic · Z → Symbol"
+                    "symbol-number" -> "Periodic · Symbol → Z"
+                    "number-name" -> "Periodic · Z → Name"
+                    "symbol-period" -> "Periodic · Period"
+                    "symbol-group" -> "Periodic · Group"
+                    "symbol-mass" -> "Periodic · Exam Mass"
+                    "mass-symbol" -> "Periodic · Mass → Symbol"
+                    "cell-element" -> "Periodic · Grid Cell"
+                    "element-position" -> "Periodic · Position"
+                    else -> "Periodic Table"
+                }
             }
             lower.startsWith("conversion-") -> {
                 val grp = lower.removePrefix("conversion-").replace("_", " ")

@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.Grid3x3
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -66,6 +67,8 @@ import com.example.data.HscPaper
 import com.example.data.MathConstantEntry
 import com.example.data.MemoryTableCategory
 import com.example.data.NotFixedTableEntry
+import com.example.data.PeriodicPreferences
+import com.example.data.PeriodicProgressData
 import com.example.data.PhSpeciesData
 import com.example.data.ReliabilityClass
 import com.example.data.UnitConversionEntry
@@ -76,6 +79,7 @@ import java.util.Locale
 enum class RevisionTab(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
     TABLES("Tables", Icons.Default.Grid3x3),
     SQUARES("Powers", Icons.Default.Tag),
+    PERIODIC("Periodic", Icons.Default.Apps),
     FRACTIONS("Fractions", Icons.Default.Percent),
     MEMORY("Course Values", Icons.Default.Functions),
     PH("pH & Logs", Icons.Default.Science),
@@ -84,7 +88,11 @@ enum class RevisionTab(val label: String, val icon: androidx.compose.ui.graphics
 
 @Composable
 fun RevisionScreen(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    periodicProgress: PeriodicProgressData = PeriodicProgressData(),
+    onUpdatePeriodicPrefs: ((PeriodicPreferences) -> PeriodicPreferences) -> Unit = {},
+    onDrillPeriodicWeak: () -> Unit = {},
+    onOpenPeriodicPractice: () -> Unit = {}
 ) {
     val colors = ZenTheme.colors
     var activeTab by remember { mutableStateOf(RevisionTab.TABLES) }
@@ -174,6 +182,12 @@ fun RevisionScreen(
             when (activeTab) {
                 RevisionTab.TABLES -> TablesTab()
                 RevisionTab.SQUARES -> SquaresAndCubesTab()
+                RevisionTab.PERIODIC -> PeriodicRevisionTab(
+                    progressData = periodicProgress,
+                    onUpdatePrefs = onUpdatePeriodicPrefs,
+                    onDrillWeak = onDrillPeriodicWeak,
+                    onOpenPractice = onOpenPeriodicPractice
+                )
                 RevisionTab.FRACTIONS -> FractionsTab()
                 RevisionTab.MEMORY -> MemoryTablesTab()
                 RevisionTab.PH -> PhRevisionTab()

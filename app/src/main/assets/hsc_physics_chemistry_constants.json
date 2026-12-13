@@ -2786,8 +2786,8 @@
     {
       "symbol": "K",
       "element": "Potassium",
-      "relative_atomic_mass_school": 39.0,
-      "molar_mass_school_g_mol": 39.0,
+      "relative_atomic_mass_school": 39.1,
+      "molar_mass_school_g_mol": 39.1,
       "modern_CIAAW_value": "39.0983(1)",
       "classification": "element-specific reference data, not a universal physical constant",
       "source": "ciaaw_atomic_weights_2024"
@@ -2813,8 +2813,8 @@
     {
       "symbol": "Mn",
       "element": "Manganese",
-      "relative_atomic_mass_school": 55.0,
-      "molar_mass_school_g_mol": 55.0,
+      "relative_atomic_mass_school": 54.93,
+      "molar_mass_school_g_mol": 54.93,
       "modern_CIAAW_value": "54.938043(2)",
       "classification": "element-specific reference data, not a universal physical constant",
       "source": "ciaaw_atomic_weights_2024"
@@ -2822,8 +2822,8 @@
     {
       "symbol": "Fe",
       "element": "Iron",
-      "relative_atomic_mass_school": 56.0,
-      "molar_mass_school_g_mol": 56.0,
+      "relative_atomic_mass_school": 55.85,
+      "molar_mass_school_g_mol": 55.85,
       "modern_CIAAW_value": "55.845(2)",
       "classification": "element-specific reference data, not a universal physical constant",
       "source": "ciaaw_atomic_weights_2024"
@@ -2840,8 +2840,8 @@
     {
       "symbol": "Zn",
       "element": "Zinc",
-      "relative_atomic_mass_school": 65.0,
-      "molar_mass_school_g_mol": 65.0,
+      "relative_atomic_mass_school": 65.4,
+      "molar_mass_school_g_mol": 65.4,
       "modern_CIAAW_value": "about 65.38",
       "classification": "element-specific reference data, not a universal physical constant",
       "source": "ciaaw_atomic_weights_2024"
@@ -2885,8 +2885,8 @@
     {
       "symbol": "Hg",
       "element": "Mercury",
-      "relative_atomic_mass_school": 201.0,
-      "molar_mass_school_g_mol": 201.0,
+      "relative_atomic_mass_school": 200.5,
+      "molar_mass_school_g_mol": 200.5,
       "modern_CIAAW_value": "about 200.592",
       "classification": "element-specific reference data, not a universal physical constant",
       "source": "ciaaw_atomic_weights_2024"
@@ -2912,8 +2912,8 @@
     {
       "symbol": "Ni",
       "element": "Nickel",
-      "relative_atomic_mass_school": 59.0,
-      "molar_mass_school_g_mol": 59.0,
+      "relative_atomic_mass_school": 58.7,
+      "molar_mass_school_g_mol": 58.7,
       "modern_CIAAW_value": "about 58.6934",
       "classification": "element-specific reference data, not a universal physical constant",
       "source": "ciaaw_atomic_weights_2024"
@@ -2930,8 +2930,8 @@
     {
       "symbol": "As",
       "element": "Arsenic",
-      "relative_atomic_mass_school": 75.0,
-      "molar_mass_school_g_mol": 75.0,
+      "relative_atomic_mass_school": 74.9,
+      "molar_mass_school_g_mol": 74.9,
       "modern_CIAAW_value": "about 74.921595",
       "classification": "element-specific reference data, not a universal physical constant",
       "source": "ciaaw_atomic_weights_2024"

@@ -52,11 +52,16 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,15 +74,21 @@ import androidx.compose.ui.Alignment
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.data.PeriodicImportResult
+import com.example.data.PeriodicMassDisplay
+import com.example.data.PeriodicPreferences
+import com.example.data.PeriodicProgressData
 import com.example.domain.GameSettings
 import com.example.domain.TolerancePreset
 import com.example.notifications.NotificationScheduler
@@ -121,10 +132,19 @@ fun SettingsScreen(
     settings: GameSettings,
     onSaveSettings: (GameSettings) -> Unit,
     onPreviewSound: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    periodicProgress: PeriodicProgressData = PeriodicProgressData(),
+    onUpdatePeriodicPrefs: ((PeriodicPreferences) -> PeriodicPreferences) -> Unit = {},
+    onResetPeriodicProgress: () -> Unit = {},
+    onExportPeriodicJson: () -> String = { "{}" },
+    onImportPeriodicJson: (String) -> PeriodicImportResult = { PeriodicImportResult.Failure("Not supported") }
 ) {
     val colors = ZenTheme.colors
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    var showPeriodicBackupDialog by remember { mutableStateOf(false) }
+    var showPeriodicResetConfirm by remember { mutableStateOf(false) }
+    var periodicBackupText by remember { mutableStateOf("") }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -1027,6 +1047,159 @@ fun SettingsScreen(
                 }
             }
 
+            // Periodic Table Practice Settings
+            item {
+                SectionHeader(title = "PERIODIC TABLE")
+                val pPrefs = periodicProgress.prefs
+                val cardShape = RoundedCornerShape(20.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .background(colors.card)
+                        .border(1.dp, colors.cardBorder, cardShape)
+                        .padding(18.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        // MCQ Option count
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("MCQ options", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textMain)
+                                Text("4 (2×2) or 6 (2×3) choices", fontSize = 11.sp, color = colors.textSecondary)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(4, 6).forEach { cnt ->
+                                    val on = pPrefs.optionCount == cnt
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (on) colors.primary else colors.surface)
+                                            .border(1.dp, if (on) colors.primary else colors.cardBorder, RoundedCornerShape(10.dp))
+                                            .clickable { onUpdatePeriodicPrefs { it.copy(optionCount = cnt) } }
+                                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = cnt.toString(),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (on) colors.onPrimary else colors.textSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // HSC 41-d rule
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("HSC block rules (41 d / 27 f)", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textMain)
+                                Text("ON: La, Ac, Th count as d-block", fontSize = 11.sp, color = colors.textSecondary)
+                            }
+                            ZenToggle(
+                                checked = pPrefs.hscBlocks,
+                                onCheckedChange = { v -> onUpdatePeriodicPrefs { it.copy(hscBlocks = v) } }
+                            )
+                        }
+
+                        // Classical groups
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Classical groups (IA, IIB…)", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textMain)
+                                Text("Shown alongside IUPAC 1–18", fontSize = 11.sp, color = colors.textSecondary)
+                            }
+                            ZenToggle(
+                                checked = pPrefs.showClassical,
+                                onCheckedChange = { v -> onUpdatePeriodicPrefs { it.copy(showClassical = v) } }
+                            )
+                        }
+
+                        // Detail sheet mass display
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Detail sheet atomic mass", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textMain)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PeriodicMassDisplay.entries.forEach { md ->
+                                    val on = pPrefs.massDisplay == md
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (on) colors.primary else colors.surface)
+                                            .border(1.dp, if (on) colors.primary else colors.cardBorder, RoundedCornerShape(10.dp))
+                                            .clickable { onUpdatePeriodicPrefs { it.copy(massDisplay = md) } }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = md.label,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (on) colors.onPrimary else colors.textSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Auto-advance
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Auto-advance after answer", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.textMain)
+                                Text("Moves to next question after 1.2s", fontSize = 11.sp, color = colors.textSecondary)
+                            }
+                            ZenToggle(
+                                checked = pPrefs.autoAdvance,
+                                onCheckedChange = { v -> onUpdatePeriodicPrefs { it.copy(autoAdvance = v) } }
+                            )
+                        }
+
+                        // Leitner Backup & Reset
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    periodicBackupText = onExportPeriodicJson()
+                                    showPeriodicBackupDialog = true
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Leitner JSON", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textMain)
+                            }
+                            OutlinedButton(
+                                onClick = { showPeriodicResetConfirm = true },
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.incorrect.copy(alpha = 0.5f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Reset Leitner", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.incorrect)
+                            }
+                        }
+                    }
+                }
+            }
+
             // App About & Attribution Footer
             item {
                 Column(
@@ -1102,6 +1275,112 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(84.dp))
             }
         }
+    }
+
+    if (showPeriodicBackupDialog) {
+        AlertDialog(
+            onDismissRequest = { showPeriodicBackupDialog = false },
+            containerColor = colors.card,
+            titleContentColor = colors.textMain,
+            textContentColor = colors.textMain,
+            title = {
+                Text("Periodic Leitner Backup (ptp.v1)", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Copy to back up or paste PeriodicPractice JSON to import Leitner mastery.",
+                        fontSize = 12.sp,
+                        color = colors.textSecondary
+                    )
+                    OutlinedTextField(
+                        value = periodicBackupText,
+                        onValueChange = { periodicBackupText = it },
+                        minLines = 4,
+                        maxLines = 8,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = colors.textMain
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.cardBorder,
+                            focusedContainerColor = colors.surface,
+                            unfocusedContainerColor = colors.surface
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        when (val res = onImportPeriodicJson(periodicBackupText)) {
+                            is PeriodicImportResult.Success -> {
+                                Toast.makeText(context, "Periodic progress imported!", Toast.LENGTH_SHORT).show()
+                                showPeriodicBackupDialog = false
+                            }
+                            is PeriodicImportResult.Failure -> {
+                                Toast.makeText(context, "Import failed: ${res.error}", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                ) {
+                    Text("Import", fontWeight = FontWeight.Bold, color = colors.primary)
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(periodicBackupText))
+                            Toast.makeText(context, "Copied Periodic JSON", Toast.LENGTH_SHORT).show()
+                        }
+                    ) {
+                        Text("Copy", fontWeight = FontWeight.Bold, color = colors.primary)
+                    }
+                    TextButton(onClick = { showPeriodicBackupDialog = false }) {
+                        Text("Close", color = colors.textSecondary)
+                    }
+                }
+            }
+        )
+    }
+
+    if (showPeriodicResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showPeriodicResetConfirm = false },
+            containerColor = colors.card,
+            titleContentColor = colors.textMain,
+            textContentColor = colors.textMain,
+            title = {
+                Text("Reset Periodic Mastery?", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    "This clears all 59 element Leitner boxes and Periodic best streak. Your ZenMath session history is untouched.",
+                    fontSize = 13.sp,
+                    color = colors.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onResetPeriodicProgress()
+                        showPeriodicResetConfirm = false
+                        Toast.makeText(context, "Periodic mastery reset", Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    Text("Reset", fontWeight = FontWeight.Bold, color = colors.incorrect)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPeriodicResetConfirm = false }) {
+                    Text("Cancel", color = colors.textSecondary)
+                }
+            }
+        )
     }
 }
 

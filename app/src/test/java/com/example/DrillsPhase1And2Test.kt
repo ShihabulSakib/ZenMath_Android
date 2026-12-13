@@ -32,10 +32,15 @@ class DrillsPhase1And2Test {
         assertTrue(GameMode.MATH_CONSTANTS.isHiddenFromHome)
         assertTrue(GameMode.SQUARE_ROOT.isLegacy)
         assertTrue(GameMode.SQUARE_ROOT.isHiddenFromHome)
+        assertTrue(GameMode.ATOMIC_MASSES.isLegacy)
+        assertTrue(GameMode.ATOMIC_MASSES.isHiddenFromHome)
+        assertFalse(GameMode.PERIODIC_TABLE.isLegacy)
+        assertFalse(GameMode.PERIODIC_TABLE.isHiddenFromHome)
 
         assertEquals(GameMode.REFERENCE_VALUES, TopicTagResolver.canonicalActiveMode(GameMode.REFERENCE_VALUES))
         assertEquals(GameMode.CONSTANTS, TopicTagResolver.canonicalActiveMode(GameMode.MATH_CONSTANTS))
         assertEquals(GameMode.SQUARE, TopicTagResolver.canonicalActiveMode(GameMode.SQUARE_ROOT))
+        assertEquals(GameMode.PERIODIC_TABLE, TopicTagResolver.canonicalActiveMode(GameMode.ATOMIC_MASSES))
     }
 
     @Test

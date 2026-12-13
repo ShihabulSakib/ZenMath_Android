@@ -69,6 +69,7 @@ private val MODE_FILTERS = listOf(
     "ph-poh",
     "composite-logs-roots",
     "constants",
+    "periodic-table",
     "atomic-masses",
     "unit-conversions",
     "speed-round",
